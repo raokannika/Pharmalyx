@@ -5,13 +5,9 @@ Phase 1: Project Scaffolding
 
 from fastapi import FastAPI
 
-app = FastAPI(
-    title="Pharmalyx API",
-    description="AI-Powered Pharmaceutical Research Intelligence System Backend",
-    version="0.1.0",
-)
+app = FastAPI(title="Pharmalyx API")
 
 
-@app.get("/")
-def root():
-    return {"message": "Pharmalyx API Scaffold"}
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
