@@ -1,11 +1,18 @@
 """
 Pharmalyx — FastAPI Application Entry Point
-Phase 1: Project Scaffolding
 """
 
 from fastapi import FastAPI
+from app.api.query import router as query_router
 
-app = FastAPI(title="Pharmalyx API")
+app = FastAPI(
+    title="Pharmalyx API",
+    description="AI-Powered Pharmaceutical Research Intelligence System Backend",
+    version="0.4.0",
+)
+
+# Register API routes
+app.include_router(query_router)
 
 
 @app.get("/health")
