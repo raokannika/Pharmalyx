@@ -18,13 +18,13 @@ POSITIVE_TERMS: Set[str] = {
 }
 
 NEGATIVE_TERMS: Set[str] = {
-    "ineffective", "fails", "no effect", "no significant", "adverse", "risk",
-    "toxic", "toxicity", "contraindicated", "negative", "lack", "impairment"
+    "ineffective", "fails", "failed", "no effect", "no significant", "adverse", "risk",
+    "toxic", "toxicity", "contraindicated", "negative", "lack", "impairment", "not", "did", "no"
 }
 
 
 def clean_text_words(text: str) -> Set[str]:
-    """Extract lowercase words of length > 2 from text string."""
+    """Extract lowercase words of length >= 3 from text string."""
     if not text:
         return set()
     cleaned = re.sub(r"[^\w\s]", "", text.lower())
@@ -58,8 +58,8 @@ def classify_nli_relationship(
     Returns:
         Tuple containing (nli_relationship, contradiction_probability, contra_score, alert_status).
     """
-    # If topic overlap is minimal, claims are about different topics
-    if topic_overlap < 0.12:
+    # If topic overlap is minimal (< 0.08), claims are about different topics
+    if topic_overlap < 0.08:
         return NLIRelationship.NEUTRAL, 0.0, 0.0, False
 
     words1 = clean_text_words(text1)
@@ -72,7 +72,7 @@ def classify_nli_relationship(
 
     # Check for direct opposing polarity on the same topic
     is_opposing = (has_pos1 and has_neg2) or (has_neg1 and has_pos2)
-    is_supporting = (has_pos1 and has_pos2) or (has_neg1 and has_neg2)
+    is_supporting = (has_pos1 and has_pos2 and not has_neg1 and not has_neg2) or (has_neg1 and has_neg2 and not has_pos1 and not has_pos2)
 
     if is_opposing:
         nli_rel = NLIRelationship.CONTRADICTION
