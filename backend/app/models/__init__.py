@@ -10,7 +10,7 @@ from app.models.evidence import EvidenceRecord, RetrievedEvidenceSet
 from app.models.ranking import EvidenceRankingResult, RankedEvidenceItem
 from app.models.contradiction import ContradictionAnalysisResult, ContradictionItem
 from app.models.synthesis import ResearchSynthesis
-from app.models.response import ResearchResponse
+from app.models.response import ResearchResponse, ReportValidationResult
 
 __all__ = [
     "SourceType",
@@ -27,4 +27,5 @@ __all__ = [
     "ContradictionAnalysisResult",
     "ResearchSynthesis",
     "ResearchResponse",
+    "ReportValidationResult",
 ]
