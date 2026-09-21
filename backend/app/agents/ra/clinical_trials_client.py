@@ -1,9 +1,11 @@
 """
 ClinicalTrials.gov Client for Retrieval Agent (RA).
+Fetches REAL clinical trial records from ClinicalTrials.gov v2 API.
 """
 
 import logging
 from typing import List
+import httpx
 
 from app.models.common import SourceType
 from app.models.evidence import EvidenceRecord
@@ -13,31 +15,82 @@ logger = logging.getLogger(__name__)
 
 
 class ClinicalTrialsClient:
-    """Retrieval client for ClinicalTrials.gov registry."""
+    """Retrieval client for ClinicalTrials.gov registry using v2 REST API."""
 
-    def search(self, structured_query: StructuredQuery) -> List[EvidenceRecord]:
-        """Search ClinicalTrials.gov for clinical trials matching query parameters."""
-        logger.info(f"ClinicalTrialsClient searching for query ID: {structured_query.query_id}")
+    BASE_URL = "https://clinicaltrials.gov/api/v2"
 
+    def search(self, structured_query: StructuredQuery, max_results: int = 10) -> List[EvidenceRecord]:
+        """Search ClinicalTrials.gov for real clinical trials matching query parameters."""
         molecules = [m.name for m in structured_query.molecules]
-        mol_str = molecules[0] if molecules else "Investigational Agent"
-        disease_str = structured_query.target_indication or "Clinical Indication"
+        mol_str = molecules[0] if molecules else ""
+        disease_str = structured_query.target_indication or ""
 
-        hash_id = abs(hash(mol_str + disease_str)) % 90000
+        logger.info(f"ClinicalTrialsClient querying v2 API for intervention='{mol_str}', condition='{disease_str}'")
 
-        records = [
-            EvidenceRecord(
-                title=f"Phase 3 Randomized Trial of {mol_str} in Patients with {disease_str}",
-                source=SourceType.CLINICAL_TRIALS,
-                identifier=f"NCT{45610000 + hash_id}",
-                abstract_content=f"A Phase 3 double-blind randomized clinical trial evaluating the safety, efficacy, and primary endpoints of {mol_str} administration in {disease_str}.",
-                publication_date="2023-11-02",
-                authors=["Global Clinical Trial Group", "Dr. H. Vance"],
-                citation_count=12,
-                study_type="Phase 3 Clinical Trial",
-                url=f"https://clinicaltrials.gov/study/NCT{45610000 + hash_id}",
-            ),
-        ]
+        params = {
+            "format": "json",
+            "pageSize": min(max_results, 20),
+        }
+        if disease_str and disease_str != "Target Clinical Indication":
+            params["query.cond"] = disease_str
+        if mol_str and mol_str != "Target Compound":
+            params["query.intr"] = mol_str
 
-        logger.debug(f"ClinicalTrialsClient returned {len(records)} records")
+        if "query.cond" not in params and "query.intr" not in params:
+            params["query.term"] = getattr(structured_query, "original_query", "") or getattr(structured_query, "raw_query", "") or "clinical study"
+
+        records: List[EvidenceRecord] = []
+        try:
+            with httpx.Client(timeout=20.0) as client:
+                r = client.get(f"{self.BASE_URL}/studies", params=params)
+                if r.status_code != 200:
+                    logger.warning(f"ClinicalTrials.gov API returned status {r.status_code}")
+                    return []
+
+                studies = r.json().get("studies", [])
+                for study in studies:
+                    proto = study.get("protocolSection", {})
+                    ident = proto.get("identificationModule", {})
+                    desc = proto.get("descriptionModule", {})
+                    status_mod = proto.get("statusModule", {})
+                    design = proto.get("designModule", {})
+
+                    nct_id = ident.get("nctId", "").strip()
+                    if not nct_id:
+                        continue
+
+                    title = ident.get("officialTitle") or ident.get("briefTitle", "")
+                    if not title:
+                        title = f"Clinical Trial {nct_id}"
+
+                    phases = design.get("phases", [])
+                    phase_str = ", ".join(phases) if phases else "Unspecified Phase"
+
+                    summary = desc.get("briefSummary", "") or title
+
+                    pub_date = "2024-01-01"
+                    start_date = status_mod.get("startDateStruct", {})
+                    if start_date and start_date.get("date"):
+                        d_str = start_date.get("date", "")
+                        if len(d_str) >= 4 and d_str[:4].isdigit():
+                            pub_date = f"{d_str[:4]}-01-01"
+
+                    records.append(
+                        EvidenceRecord(
+                            title=title,
+                            source=SourceType.CLINICAL_TRIALS,
+                            identifier=nct_id,
+                            abstract_content=summary,
+                            publication_date=pub_date,
+                            authors=["ClinicalTrials.gov Registry Sponsor"],
+                            citation_count=5,
+                            study_type=f"Clinical Trial ({phase_str})",
+                            url=f"https://clinicaltrials.gov/study/{nct_id}",
+                        )
+                    )
+        except Exception as e:
+            logger.error(f"Error querying ClinicalTrials.gov API: {e}")
+            return []
+
+        logger.info(f"ClinicalTrialsClient returned {len(records)} real records")
         return records
