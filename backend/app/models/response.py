@@ -26,6 +26,8 @@ class ResearchResponse(BaseModel):
     evidence_cards: List[Dict[str, Any]] = Field(default_factory=list, description="Structured evidence cards for UI rendering")
     suggested_followups: List[str] = Field(default_factory=list, description="Recommended follow-up research queries")
     strategic_decision: str = Field(default="", description="GO / CAUTION / NO-GO decision")
+    generation_mode: str = Field(default="deterministic_fallback", description="Generation mode: 'gemini' or 'deterministic_fallback'")
+    llm_model: Optional[str] = Field(default=None, description="Model name used if generation_mode is 'gemini'")
     validation_result: Optional[ReportValidationResult] = Field(default=None, description="Pre-PDF export validation result")
     export_metadata: Optional[Dict[str, str]] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)

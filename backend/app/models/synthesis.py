@@ -1,3 +1,4 @@
+from typing import Optional
 from pydantic import BaseModel, Field
 
 
@@ -19,3 +20,5 @@ class ResearchSynthesis(BaseModel):
     safety_risks: str = Field(default="", description="15. Safety Risks")
     repurposing_assessment: str = Field(default="", description="16. Repurposing Assessment")
     strategic_decision_go_no_go: str = Field(default="", description="17. Strategic Decision — GO/NO-GO")
+    generation_mode: str = Field(default="deterministic_fallback", description="Generation mode: 'gemini' or 'deterministic_fallback'")
+    llm_model: Optional[str] = Field(default=None, description="Model name used if generation_mode is 'gemini'")
