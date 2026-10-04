@@ -39,6 +39,7 @@ def build_evidence_cards(ranking_result: Optional[EvidenceRankingResult]) -> Lis
             "publication_date": ev.publication_date or "N/A",
             "url": ev.url or "",
             "abstract_content": ev.abstract_content or "",
+            "relevance_category": getattr(item, "relevance_category", "DIRECT TARGET-INDICATION EVIDENCE"),
             "score_components": {
                 "semantic_similarity": round(item.semantic_similarity, 4),
                 "study_type_score": round(item.study_type_score, 4),

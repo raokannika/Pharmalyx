@@ -12,6 +12,7 @@ class RankedEvidenceItem(BaseModel):
     study_type_score: float = Field(default=0.0, ge=0.0, le=1.0)
     eqs: float = Field(default=0.0, ge=0.0, le=1.0, description="Evidence Quality Score (0-1)")
     ranking_position: int = Field(..., gt=0, description="1-indexed rank position")
+    relevance_category: str = Field(default="DIRECT TARGET-INDICATION EVIDENCE", description="Relevance and directness classification")
 
 
 class EvidenceRankingResult(BaseModel):

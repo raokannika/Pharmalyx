@@ -1,6 +1,7 @@
 # Miscellaneous
 *.class
 *.log
+*.pyc
 *.swp
 .DS_Store
 .atom/
@@ -11,26 +12,18 @@
 .swiftpm/
 migrate_working_dir/
 
-# Python & Environment
-__pycache__/
-*.py[cod]
-*$py.class
-.pytest_cache/
-.venv/
-venv/
-env/
-ENV/
-.env
-.env.local
-
-# IDE & Editor configuration
+# IntelliJ related
 *.iml
 *.ipr
 *.iws
 .idea/
-.vscode/
 
-# Flutter / Dart / Pub
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
@@ -40,14 +33,26 @@ ENV/
 /build/
 /coverage/
 
-# Android / Gradle
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile
 /android/app/release
-.gradle/
-local.properties
 
-# Symbolication & Obfuscation
-app.*.symbols
-app.*.map.json
-.widget_preview/
+# Environment variables
+.env
+backend/.env
+
+# Python / Virtualenv / Cache
+backend/venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+backend/data/*.db

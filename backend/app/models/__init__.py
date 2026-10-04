@@ -1,3 +1,9 @@
+from pathlib import Path
+
+_models_dir = Path(__file__).resolve().parent.parent.parent / "models"
+if str(_models_dir) not in __path__:
+    __path__.append(str(_models_dir))
+
 from app.models.common import (
     AgentStatus,
     Citation,

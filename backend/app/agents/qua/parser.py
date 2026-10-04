@@ -29,10 +29,14 @@ DRUG_SUFFIXES: Tuple[str, ...] = (
 
 # Known list of common drug/molecule names for domain heuristic matching
 KNOWN_DRUGS: set[str] = {
-    "metformin", "aspirin", "ibuprofen", "paracetamol", "acetaminophen", "pembrolizumab",
-    "atorvastatin", "omeprazole", "rituximab", "adalimumab", "imatinib", "remdesivir",
-    "rapamycin", "sirolimus", "doxorubicin", "paclitaxel", "cisplatin", "lenalidomide",
-    "empagliflozin", "dapagliflozin", "semaglutide", "tirzepatide", "donepezil", "lecanemab"
+    "metformin", "aspirin", "ibuprofen", "paracetamol",
+    "acetaminophen", "pembrolizumab", "atorvastatin",
+    "omeprazole", "rituximab", "adalimumab", "imatinib",
+    "remdesivir", "rapamycin", "sirolimus", "doxorubicin",
+    "paclitaxel", "cisplatin", "lenalidomide",
+    "empagliflozin", "dapagliflozin", "semaglutide",
+    "tirzepatide", "donepezil", "lecanemab",
+    "montelukast"
 }
 
 # Known disease patterns

@@ -192,6 +192,11 @@ class InvestigationResultsScreen extends StatelessWidget {
   Widget _buildContradictionTab(BuildContext context, PharmalyxQueryResponse resp) {
     final summary = resp.evidenceSummary;
     final alerts = resp.contradictionAlerts;
+    debugPrint('--- CONTRADICTION DEBUG ---');
+    debugPrint('Alert count: ${alerts.length}');
+    debugPrint('Summary: ${summary.contradictions_uncertainties}');
+    debugPrint('Primary molecule: ${resp.primaryMolecule}');
+    debugPrint('---------------------------');
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),

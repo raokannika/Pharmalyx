@@ -1,0 +1,354 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../models/agent_config.dart';
+import '../config/agents.dart';
+import '../services/gemini_service.dart';
+import '../services/pharmalyx_api_service.dart';
+import '../models/research_models.dart';
+
+class ResearchChatMessage {
+  final String role; // 'user' | 'assistant'
+  final String content;
+  final PharmalyxQueryResponse? response;
+  final DateTime timestamp;
+
+  ResearchChatMessage({
+    required this.role,
+    required this.content,
+    this.response,
+    DateTime? timestamp,
+  }) : timestamp = timestamp ?? DateTime.now();
+}
+
+class AppState with ChangeNotifier {
+  String _apiKey = '';
+  String _modelId = 'gemini-2.5-flash';
+  String _userName = 'Dr. Analyst';
+  int _selectedTabIndex = 0;
+
+  // Historical data (persistent from SQLite backend)
+  final List<Map<String, dynamic>> _history = [];
+  bool _isLoadingHistory = false;
+
+  // Active Investigation State (Pharmalyx mode)
+  bool _isAnalyzing = false;
+  String _currentQuery = '';
+  Map<String, dynamic> _investigationContext = {};
+  List<String> _selectedAgentIds = [];
+
+  final Map<String, String> _agentStatuses = {};
+  final Map<String, dynamic> _agentResults = {};
+
+  // Pharmalyx Research Engine State
+  final PharmalyxApiService _apiService = PharmalyxApiService();
+  bool _isResearching = false;
+  String? _researchError;
+  PharmalyxQueryResponse? _latestResearchResponse;
+  String _currentSessionId = '';
+  final List<ResearchChatMessage> _researchChatMessages = [];
+
+  // Live Feed Data (Simulated)
+  final List<Map<String, String>> _liveFeedItems = [
+    {
+      "agent": "IQVIA Insights",
+      "update": "Updated respiratory market sizing data available."
+    },
+    {
+      "agent": "Patent Landscape",
+      "update": "Flagged expiring CNS patents in key regions."
+    },
+    {
+      "agent": "EXIM Trends",
+      "update": "Detected potential API supply dependency risk."
+    },
+  ];
+
+  // Getters
+  String get apiKey => _apiKey;
+  String get modelId => _modelId;
+  String get userName => _userName;
+  int get selectedTabIndex => _selectedTabIndex;
+  List<Map<String, dynamic>> get history => List.unmodifiable(_history);
+  bool get isLoadingHistory => _isLoadingHistory;
+
+  bool get isAnalyzing => _isAnalyzing;
+  String get currentQuery => _currentQuery;
+  Map<String, String> get agentStatuses => Map.unmodifiable(_agentStatuses);
+  Map<String, dynamic> get agentResults => Map.unmodifiable(_agentResults);
+  List<Map<String, String>> get liveFeedItems => List.unmodifiable(_liveFeedItems);
+  List<AgentConfig> get agents => Agents.allAgents;
+
+  // Pharmalyx getters
+  bool get isResearching => _isResearching;
+  String? get researchError => _researchError;
+  PharmalyxQueryResponse? get latestResearchResponse => _latestResearchResponse;
+  String get currentSessionId => _currentSessionId;
+  List<ResearchChatMessage> get researchChatMessages => List.unmodifiable(_researchChatMessages);
+
+  void setApiKey(String key) {
+    _apiKey = key;
+    notifyListeners();
+  }
+
+  void setUserName(String name) {
+    _userName = name;
+    notifyListeners();
+  }
+
+  void setTabIndex(int index) {
+    _selectedTabIndex = index;
+    notifyListeners();
+  }
+
+  void setModelId(String id) {
+    _modelId = id;
+    notifyListeners();
+  }
+
+  // ============================================================================
+  // PERSISTENT HISTORY & SESSION RETRIEVAL
+  // ============================================================================
+
+  /// Fetch persistent research sessions from SQLite database
+  Future<void> fetchHistory() async {
+    _isLoadingHistory = true;
+    notifyListeners();
+
+    try {
+      final sessions = await _apiService.listSessions(limit: 50);
+      _history.clear();
+
+      for (var s in sessions) {
+        PharmalyxQueryResponse? resp;
+        if (s['latest_payload'] != null && s['latest_payload'] is Map<String, dynamic>) {
+          try {
+            resp = PharmalyxQueryResponse.fromJson(s['latest_payload']);
+          } catch (e) {
+            debugPrint("Failed to parse response payload for session ${s['session_id']}: $e");
+          }
+        }
+
+        DateTime dt;
+        try {
+          dt = DateTime.parse(s['updated_at'] ?? s['created_at']);
+        } catch (_) {
+          dt = DateTime.now();
+        }
+
+        _history.add({
+          "session_id": s['session_id'],
+          "query": s['title'] ?? 'Research Investigation',
+          "summary": s['summary'] ?? '',
+          "molecule": s['primary_molecule'] ?? 'Unspecified Molecule',
+          "evidence_count": resp?.evidenceCards.length ?? 0,
+          "contradictions_count": resp?.contradictionAlerts.length ?? 0,
+          "strength": resp?.evidenceStrength ?? 'Moderate',
+          "timestamp": dt,
+          "response": resp,
+          "results": resp != null ? {"synthesis": resp.mainSummary} : null,
+        });
+      }
+    } catch (e) {
+      debugPrint("Failed to fetch history: $e");
+    } finally {
+      _isLoadingHistory = false;
+      notifyListeners();
+    }
+  }
+
+  /// Open a previous research session from history
+  Future<PharmalyxQueryResponse?> openSession(String sessionId) async {
+    try {
+      final detail = await _apiService.getSession(sessionId);
+      if (detail != null) {
+        _currentSessionId = sessionId;
+        _researchChatMessages.clear();
+
+        // Restore conversation messages
+        final msgs = detail['conversation_history'] as List? ?? [];
+        for (var m in msgs) {
+          if (m is Map) {
+            _researchChatMessages.add(ResearchChatMessage(
+              role: m['role'] ?? 'user',
+              content: m['content'] ?? '',
+            ));
+          }
+        }
+
+        // Restore latest investigation result
+        if (detail['latest_result'] != null && detail['latest_result']['response_payload'] != null) {
+          final payload = detail['latest_result']['response_payload'] as Map<String, dynamic>;
+          _latestResearchResponse = PharmalyxQueryResponse.fromJson(payload);
+          notifyListeners();
+          return _latestResearchResponse;
+        }
+      }
+    } catch (e) {
+      debugPrint("Failed to open session $sessionId: $e");
+    }
+    return null;
+  }
+
+  /// Delete a session from SQLite database and local state
+  Future<void> deleteSession(String sessionId) async {
+    try {
+      await _apiService.deleteSession(sessionId);
+      _history.removeWhere((item) => item['session_id'] == sessionId);
+      if (_currentSessionId == sessionId) {
+        clearResearchChat();
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint("Failed to delete session: $e");
+    }
+  }
+
+  // ============================================================================
+  // PHARMALYX BACKEND PIPELINE EXECUTION
+  // ============================================================================
+
+  /// Execute a natural language research query through the Pharmalyx 6-agent backend
+  Future<void> submitResearchQuery(String rawQuery) async {
+    if (rawQuery.trim().isEmpty) return;
+
+    _isResearching = true;
+    _researchError = null;
+
+    // Add user message to chat
+    _researchChatMessages.add(ResearchChatMessage(role: 'user', content: rawQuery));
+    notifyListeners();
+
+    try {
+      // Build conversation history payload
+      final historyPayload = _researchChatMessages
+          .map((msg) => {'role': msg.role, 'content': msg.content})
+          .toList();
+
+      final response = await _apiService.submitQuery(
+        rawQuery: rawQuery,
+        sessionId: _currentSessionId.isNotEmpty ? _currentSessionId : null,
+        conversationHistory: historyPayload,
+      );
+
+      _latestResearchResponse = response;
+      _currentSessionId = response.sessionId;
+
+      // Add assistant response to chat
+      _researchChatMessages.add(ResearchChatMessage(
+        role: 'assistant',
+        content: response.responseText,
+        response: response,
+      ));
+
+      // Update history
+      await fetchHistory();
+
+    } catch (e) {
+      debugPrint("Research query error: $e");
+      _researchError = e.toString().replaceAll('Exception: ', '');
+      _researchChatMessages.add(ResearchChatMessage(
+        role: 'assistant',
+        content: "⚠️ Research pipeline encountered an error: $_researchError",
+      ));
+    } finally {
+      _isResearching = false;
+      notifyListeners();
+    }
+  }
+
+  void clearResearchChat() {
+    _researchChatMessages.clear();
+    _latestResearchResponse = null;
+    _currentSessionId = '';
+    _researchError = null;
+    notifyListeners();
+  }
+
+  // ============================================================================
+  // LEGACY PHARMALYX AGENT PIPELINE
+  // ============================================================================
+
+  void startInvestigation({
+    required String query,
+    required Map<String, dynamic> context,
+    required List<String> selectedAgents,
+  }) {
+    _currentQuery = query;
+    _investigationContext = context;
+    _selectedAgentIds = selectedAgents;
+    _agentStatuses.clear();
+    _agentResults.clear();
+    _isAnalyzing = true;
+    notifyListeners();
+
+    _executeAgents();
+  }
+
+  Future<void> _executeAgents() async {
+    for (var agentId in _selectedAgentIds) {
+      _agentStatuses[agentId] = 'pending';
+    }
+    notifyListeners();
+
+    final service = GeminiService();
+
+    for (var agentId in _selectedAgentIds) {
+      if (agentId == 'report_generator') continue;
+      await _runSingleAgent(agentId, service);
+    }
+
+    if (_selectedAgentIds.contains('report_generator')) {
+      await _runSingleAgent('report_generator', service);
+    }
+
+    _isAnalyzing = false;
+    addToHistory({
+      "query": _currentQuery,
+      "results": _agentResults,
+      "timestamp": DateTime.now(),
+    });
+
+    notifyListeners();
+  }
+
+  Future<void> _runSingleAgent(String agentId, GeminiService service) async {
+    _agentStatuses[agentId] = 'running';
+    notifyListeners();
+
+    try {
+      final agentConfig = Agents.allAgents.firstWhere((a) => a.id == agentId);
+      String prompt = "User Query: $_currentQuery\nContext: $_investigationContext\n";
+
+      if (agentId == 'report_generator') {
+        prompt += "\nPRIOR AGENT FINDINGS:\n${jsonEncode(_agentResults)}";
+      }
+
+      final result = await service.queryAgent(
+        systemPrompt: agentConfig.systemPrompt,
+        userQuery: prompt,
+      );
+
+      _agentResults[agentId] = result;
+      _agentStatuses[agentId] = 'completed';
+    } catch (e) {
+      debugPrint("Agent $agentId failed: $e");
+      _agentStatuses[agentId] = 'error';
+    }
+    notifyListeners();
+  }
+
+  void addToHistory(Map<String, dynamic> item) {
+    _history.insert(0, item);
+    notifyListeners();
+  }
+
+  Future<void> clearHistory() async {
+    for (var item in List.from(_history)) {
+      if (item['session_id'] != null) {
+        await _apiService.deleteSession(item['session_id']);
+      }
+    }
+    _history.clear();
+    notifyListeners();
+  }
+}

@@ -112,6 +112,8 @@ class ResponseService:
             evidence_cards=evidence_cards,
             suggested_followups=suggested_followups,
             strategic_decision=decision,
+            generation_mode=getattr(synthesis, "generation_mode", "deterministic_fallback"),
+            llm_model=getattr(synthesis, "llm_model", None),
             export_metadata=export_metadata,
         )
 

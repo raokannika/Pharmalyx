@@ -1,6 +1,6 @@
 """
 Service layer for Evidence Ranking Agent (ERA).
-Processes RetrievedEvidenceSet, calculates deterministic evidence quality scores, and ranks items.
+Processes RetrievedEvidenceSet, calculates deterministic evidence quality scores, directness classification, and ranks items.
 """
 
 import logging
@@ -13,6 +13,7 @@ from app.agents.era.utils import (
     calculate_recency_score,
     calculate_semantic_similarity,
     calculate_study_type_score,
+    classify_evidence_directness,
 )
 from app.models.evidence import RetrievedEvidenceSet
 from app.models.ranking import EvidenceRankingResult, RankedEvidenceItem
@@ -48,13 +49,14 @@ class EvidenceRankingService:
 
         unranked_items: List[RankedEvidenceItem] = []
 
-        # 1. Compute sub-scores and EQS for each EvidenceRecord without mutating original record
+        # 1. Compute sub-scores, directness classification, and EQS for each EvidenceRecord without mutating original record
         for record in retrieved_evidence.records:
             st_score = calculate_study_type_score(record.study_type)
             rec_score = calculate_recency_score(record.publication_date)
             imp_factor = calculate_impact_factor(record.source)
             cit_score = calculate_citation_score(record.citation_count)
             sem_score = calculate_semantic_similarity(record, query_keywords)
+            rel_cat = classify_evidence_directness(record, query_keywords)
             eqs_score = calculate_eqs(
                 study_type_score=st_score,
                 recency_score=rec_score,
@@ -62,7 +64,6 @@ class EvidenceRankingService:
                 impact_factor=imp_factor,
             )
 
-            # Create RankedEvidenceItem with initial temporary position 1
             item = RankedEvidenceItem(
                 evidence=record,
                 semantic_similarity=sem_score,
@@ -72,6 +73,7 @@ class EvidenceRankingService:
                 study_type_score=st_score,
                 eqs=eqs_score,
                 ranking_position=1,
+                relevance_category=rel_cat,
             )
             unranked_items.append(item)
 
@@ -95,6 +97,7 @@ class EvidenceRankingService:
                 study_type_score=item.study_type_score,
                 eqs=item.eqs,
                 ranking_position=idx,
+                relevance_category=item.relevance_category,
             )
             ranked_items.append(ranked_item)
 
