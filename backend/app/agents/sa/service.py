@@ -3,9 +3,15 @@ Service layer for Summarisation Agent (SA).
 Synthesizes EvidenceRankingResult and ContradictionAnalysisResult into a structured 17-section ResearchSynthesis.
 """
 
+import asyncio
+import concurrent.futures
 import logging
 from typing import Optional
+from pydantic import ValidationError
 
+from config import settings
+from services.gemini_service import GeminiService
+from app.prompts.synthesis_prompts import SYNTHESIS_SYSTEM_PROMPT, build_synthesis_user_prompt
 from app.agents.sa.utils import (
     INSUFFICIENT_EVIDENCE_MSG,
     build_structured_molecule_profile,
@@ -24,6 +30,18 @@ from app.models.ranking import EvidenceRankingResult
 from app.models.synthesis import ResearchSynthesis
 
 logger = logging.getLogger(__name__)
+
+
+def _run_async(coro):
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if loop and loop.is_running():
+        with concurrent.futures.ThreadPoolExecutor() as executor:
+            return executor.submit(asyncio.run, coro).result()
+    else:
+        return asyncio.run(coro)
 
 
 class SummarisationService:
@@ -71,6 +89,28 @@ class SummarisationService:
             if structured_query and structured_query.target_indication
             else "Target Clinical Indication"
         )
+
+        # Try Gemini LLM structured synthesis if API key is configured
+        if (settings.USE_GEMINI or settings.USE_GROQ) and (settings.GEMINI_API_KEY or settings.GROQ_API_KEY):
+            try:
+                allowed_identifiers = {item.evidence.identifier for item in items}
+                sys_prompt = SYNTHESIS_SYSTEM_PROMPT
+                usr_prompt = build_synthesis_user_prompt(mol_str, indication_str, items, contradiction_result)
+                gemini_svc = GeminiService()
+                raw_dict, gen_mode, model_name = _run_async(
+                    gemini_svc.generate_synthesis(sys_prompt, usr_prompt, allowed_identifiers)
+                )
+                if raw_dict and gen_mode == "gemini":
+                    raw_dict["generation_mode"] = "gemini"
+                    raw_dict["llm_model"] = model_name
+                    try:
+                        synthesis_model = ResearchSynthesis(**raw_dict)
+                        logger.info("Successfully generated ResearchSynthesis via LLM layer (%s)", model_name)
+                        return synthesis_model
+                    except ValidationError as ve:
+                        logger.warning("Gemini synthesis output failed Pydantic validation: %s. Falling back to deterministic_fallback.", ve)
+            except Exception as e:
+                logger.warning("Gemini synthesis attempt encountered exception: %s. Falling back to deterministic_fallback.", e)
 
         # 1. Executive Summary
         if not items:
