@@ -74,7 +74,19 @@ class RetrievalAgent:
 
     async def _fetch_pubmed_safe(self, sq: StructuredQuery, stats: RetrievalStats) -> list[UnifiedDocument]:
         try:
-            query = sq.pubmed_query_string or sq.grounding.primary_molecule
+            query = sq.pubmed_query_string
+            if not query:
+                mol = sq.grounding.primary_molecule if sq.grounding.molecule_identified else ""
+                ind = sq.grounding.target_indication if sq.grounding.target_indication not in ("Unspecified Indication", "None", "") else ""
+                if mol and ind:
+                    query = f'"{mol}"[TIAB] AND "{ind}"[TIAB]'
+                elif mol:
+                    query = f'"{mol}"[TIAB]'
+                elif ind:
+                    query = f'"{ind}"[TIAB]'
+                else:
+                    query = "pharmacology"
+
             date_range = None
             if sq.temporal_filter:
                 date_range = {
@@ -106,8 +118,15 @@ class RetrievalAgent:
             intervention = sq.clinicaltrials_params.get("intervention", "")
 
             if not condition and not intervention:
-                condition = sq.grounding.target_indication
-                intervention = sq.grounding.primary_molecule if sq.grounding.molecule_identified else ""
+                if sq.grounding.target_indication and sq.grounding.target_indication not in ("Unspecified Indication", "None"):
+                    condition = sq.grounding.target_indication
+                if sq.grounding.molecule_identified:
+                    intervention = sq.grounding.primary_molecule
+
+            if condition in ("Unspecified Indication", "None"):
+                condition = ""
+            if intervention in ("Unspecified Molecule", "None"):
+                intervention = ""
 
             raw_studies = await self.clinical_trials.search(
                 condition=condition,

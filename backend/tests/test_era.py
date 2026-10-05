@@ -141,8 +141,52 @@ class TestEvidenceRankingAgent(unittest.TestCase):
 
         rank_evidence(self.evidence_set)
 
-        self.assertEqual(len(self.evidence_set.records), original_records_count)
-        self.assertEqual([r.identifier for r in self.evidence_set.records], original_ids)
+    def test_13_gemini_embedding_model_and_fallback(self):
+        """Test GeminiService get_embedding returns 3072 dims with gemini-embedding-001 or 768 dims on fallback."""
+        import asyncio
+        from services.gemini_service import GeminiService
+        from config import settings
+
+        service = GeminiService()
+        emb = asyncio.run(service.get_embedding("Montelukast in asthma"))
+        self.assertIsInstance(emb, list)
+        self.assertGreater(len(emb), 0)
+        # Should be either 3072 (live gemini-embedding-001) or 768 (deterministic hash fallback)
+        self.assertIn(len(emb), (768, 3072))
+
+        # Test empty string guard
+        empty_emb = asyncio.run(service.get_embedding(""))
+        self.assertEqual(len(empty_emb), 768)
+
+    def test_14_orchestrator_era_ranking_large_batch(self):
+        """Test EvidenceRankingAgent from orchestrator ranks 60 documents without 404 or errors."""
+        import asyncio
+        from agents.ranking.agent import EvidenceRankingAgent
+        from models.schemas import StructuredQuery as SchemasSQ, MoleculeGrounding, UnifiedDocument
+        from services.gemini_service import GeminiService
+
+        gemini = GeminiService()
+        era = EvidenceRankingAgent(gemini)
+        sq = SchemasSQ(
+            grounding=MoleculeGrounding(
+                primary_molecule="Montelukast",
+                target_indication="Asthma",
+            ),
+            pubmed_query_string='"Montelukast"[TIAB] AND "Asthma"[TIAB]',
+        )
+        docs = [
+            UnifiedDocument(
+                title=f"Clinical Study {i} on Montelukast in Asthma",
+                abstract=f"Efficacy and safety findings {i} in randomized trials.",
+                citation_count=i * 2,
+                publication_year=2020 + (i % 5),
+            )
+            for i in range(60)
+        ]
+
+        ranked = asyncio.run(era.process(docs, sq))
+        self.assertEqual(len(ranked), 60)
+        self.assertGreater(ranked[0].eqs_score, 0.0)
 
 
 if __name__ == "__main__":

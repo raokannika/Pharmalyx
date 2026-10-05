@@ -103,6 +103,27 @@ class TestGeminiSynthesisUnit(unittest.TestCase):
                 self.assertEqual(sa_res.llm_model, "gemini-2.5-flash")
                 self.assertIn("Gemini Exec Summary", sa_res.executive_summary)
 
+    def test_429_quota_exhaustion_not_retried(self):
+        """Test is_retryable_error returns False for 429 and RESOURCE_EXHAUSTED errors to fail fast."""
+        from services.gemini_service import is_retryable_error
+
+        # 429 string message
+        err_429 = Exception("429 Too Many Requests: Resource has been exhausted (e.g. check quota).")
+        self.assertFalse(is_retryable_error(err_429))
+
+        # RESOURCE_EXHAUSTED
+        err_quota = Exception("RESOURCE_EXHAUSTED: Quota exceeded for quota metric...")
+        self.assertFalse(is_retryable_error(err_quota))
+
+        # ClientError with code 429
+        class MockClientError(Exception):
+            code = 429
+        self.assertFalse(is_retryable_error(MockClientError("Client error")))
+
+        # Transient network / 503 error should still be retryable
+        err_transient = Exception("503 Service Unavailable: temporary backend error")
+        self.assertTrue(is_retryable_error(err_transient))
+
 
 class TestLiveGeminiIntegration(unittest.TestCase):
 

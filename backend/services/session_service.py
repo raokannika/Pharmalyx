@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from typing import Any, Dict, List, Optional
 
 from config import settings
@@ -120,9 +121,10 @@ class SessionService:
     ) -> SessionContext:
         """Add a conversation message to session history. Creates session if needed."""
         await self.init_db()
-        session = await self.get_session(session_id)
+        sid = session_id.strip() if session_id and session_id.strip() else str(uuid.uuid4())
+        session = await self.get_session(sid)
         if session is None:
-            session = await self.create_session(session_id)
+            session = await self.create_session(sid)
 
         from datetime import datetime, timezone
         now_str = datetime.now(timezone.utc).isoformat()
@@ -139,7 +141,7 @@ class SessionService:
 
         history_dicts = [m.model_dump() for m in session.conversation_history]
         await self._repo.update_session(
-            session_id=session_id,
+            session_id=sid,
             conversation_history=history_dicts,
         )
 

@@ -115,6 +115,120 @@ class TestRetrievalAgent(unittest.TestCase):
             if record.citation_count is not None:
                 self.assertGreaterEqual(record.citation_count, 0)
 
+    def test_montelukast_asthma_clinicaltrials_and_pubmed_construction(self):
+        """Test ClinicalTrials and PubMed clients construct focused search terms for Montelukast + Asthma."""
+        from unittest.mock import patch, MagicMock
+        montelukast_query = StructuredQuery(
+            original_query="What is the efficacy and safety of montelukast in treating asthma?",
+            intent="Efficacy & Clinical Outcome",
+            molecules=[MoleculeEntity(name="Montelukast")],
+            target_indication="Asthma",
+            extracted_keywords=["Montelukast", "Asthma", "Efficacy", "Safety"],
+        )
+
+        # 1. Verify ClinicalTrials client params
+        ct_client = ClinicalTrialsClient()
+        with patch("httpx.Client.get") as mock_get:
+            mock_response = MagicMock()
+            mock_response.status_code = 200
+            mock_response.json.return_value = {"studies": []}
+            mock_get.return_value = mock_response
+
+            ct_client.search(montelukast_query)
+            mock_get.assert_called_once()
+            called_params = mock_get.call_args[1].get("params", {})
+            self.assertEqual(called_params.get("query.cond"), "Asthma")
+            self.assertEqual(called_params.get("query.intr"), "Montelukast")
+
+        # 2. Verify PubMed client params
+        pm_client = PubMedClient()
+        with patch("httpx.Client.get") as mock_get:
+            mock_response = MagicMock()
+            mock_response.status_code = 200
+            mock_response.json.return_value = {"esearchresult": {"idlist": []}}
+            mock_get.return_value = mock_response
+
+            pm_client.search(montelukast_query)
+            mock_get.assert_called_once()
+            called_term = mock_get.call_args[1].get("params", {}).get("term", "")
+            self.assertEqual(called_term, "Montelukast AND Asthma")
+
+    def test_retrieval_without_indication_safe_construction(self):
+        """Test ClinicalTrials and PubMed query construction when no indication is specified."""
+        from unittest.mock import patch, MagicMock
+        no_ind_query = StructuredQuery(
+            original_query="What is the pharmacology of Montelukast?",
+            intent="General Pharmaceutical Research",
+            molecules=[MoleculeEntity(name="Montelukast")],
+            target_indication=None,
+            extracted_keywords=["Montelukast", "Pharmacology"],
+        )
+
+        # 1. Verify ClinicalTrials does not send full sentence as condition
+        ct_client = ClinicalTrialsClient()
+        with patch("httpx.Client.get") as mock_get:
+            mock_response = MagicMock()
+            mock_response.status_code = 200
+            mock_response.json.return_value = {"studies": []}
+            mock_get.return_value = mock_response
+
+            ct_client.search(no_ind_query)
+            mock_get.assert_called_once()
+            called_params = mock_get.call_args[1].get("params", {})
+            self.assertNotIn("query.cond", called_params)
+            self.assertEqual(called_params.get("query.intr"), "Montelukast")
+
+        # 2. Verify PubMed searches by drug only, without conversational noise
+        pm_client = PubMedClient()
+        with patch("httpx.Client.get") as mock_get:
+            mock_response = MagicMock()
+            mock_response.status_code = 200
+            mock_response.json.return_value = {"esearchresult": {"idlist": []}}
+            mock_get.return_value = mock_response
+
+            pm_client.search(no_ind_query)
+            mock_get.assert_called_once()
+            called_term = mock_get.call_args[1].get("params", {}).get("term", "")
+            self.assertEqual(called_term, "Montelukast")
+
+    def test_orchestrator_retrieval_agent_queries(self):
+        """Test agents.retrieval.agent RetrievalAgent focused query dispatch."""
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+        from agents.retrieval.agent import RetrievalAgent
+        from models.schemas import StructuredQuery as SchemasSQ, MoleculeGrounding
+
+        ra_agent = RetrievalAgent()
+        sq = SchemasSQ(
+            grounding=MoleculeGrounding(
+                primary_molecule="Montelukast",
+                molecule_identified=True,
+                target_indication="Asthma",
+            ),
+            pubmed_query_string='"Montelukast"[TIAB] AND "Asthma"[TIAB]',
+            clinicaltrials_params={"condition": "Asthma", "intervention": "Montelukast"},
+        )
+
+        with patch.object(ra_agent.pubmed, "search", new_callable=AsyncMock) as mock_pm_search, \
+             patch.object(ra_agent.clinical_trials, "search", new_callable=AsyncMock) as mock_ct_search, \
+             patch.object(ra_agent.drugbank, "get_drug", new_callable=AsyncMock) as mock_db:
+
+            mock_pm_search.return_value = []
+            mock_ct_search.return_value = []
+            mock_db.return_value = None
+
+            asyncio.run(ra_agent.process(sq))
+
+            mock_pm_search.assert_called_once()
+            pm_query = mock_pm_search.call_args[0][0]
+            self.assertIn("Montelukast", pm_query)
+            self.assertIn("Asthma", pm_query)
+
+            mock_ct_search.assert_called_once()
+            ct_kw = mock_ct_search.call_args[1]
+            self.assertEqual(ct_kw.get("condition"), "Asthma")
+            self.assertEqual(ct_kw.get("intervention"), "Montelukast")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,7 @@ FastAPI endpoints for:
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Depends, status
 
@@ -64,15 +65,18 @@ async def execute_query(
     if not request.raw_query.strip():
         raise HTTPException(status_code=400, detail="Query text cannot be empty.")
 
-    logger.info("Received query request: %s (session_id=%s)",
-                request.raw_query[:80], request.session_id)
+    # 1. Sanitize & resolve session ID upfront
+    sid = request.session_id.strip() if request.session_id and request.session_id.strip() else str(uuid.uuid4())
+    request.session_id = sid
 
-    # 1. Fetch or create session context
-    session = await sessions.get_session(request.session_id)
+    logger.info("Received query request (session_id=%s): %s", sid, request.raw_query[:80])
+
+    # Fetch or create session context
+    session = await sessions.get_session(sid)
     if session is None:
         session = await sessions.create_session(
-            session_id=request.session_id,
-            title=request.raw_query[:60],
+            session_id=sid,
+            title=request.raw_query.strip(),
             user_preferences=request.user_preferences,
         )
 
@@ -87,16 +91,34 @@ async def execute_query(
 
     if cached_data and isinstance(cached_data, dict):
         logger.info("Serving query response from cache: %s", cache_key)
-        cached_data["session_id"] = request.session_id
+        cached_data["session_id"] = sid
         response = QueryResponse(**cached_data)
-        # Record to history
-        await sessions.add_message(request.session_id, "user", request.raw_query)
-        await sessions.add_message(request.session_id, "assistant", response.response_text)
+        query_id = str(uuid.uuid4())
+        result_id = str(uuid.uuid4())
+
+        await sessions.save_query(
+            query_id=query_id,
+            session_id=sid,
+            raw_query=request.raw_query,
+            structured_query={"cached": True},
+            status="completed",
+        )
+        await sessions.save_investigation_result(
+            result_id=result_id,
+            query_id=query_id,
+            session_id=sid,
+            response_payload=cached_data,
+            generation_mode=cached_data.get("generation_mode", "deterministic_fallback"),
+            model_name=cached_data.get("llm_model"),
+        )
+        await sessions.add_message(sid, "user", request.raw_query)
+        await sessions.add_message(sid, "assistant", response.response_text)
         return response
 
     # 3. Execute 6-agent pipeline
     try:
         response = await pipe.run(request)
+        response.session_id = sid
     except Exception as e:
         logger.error("Pipeline execution error: %s", e, exc_info=True)
         raise HTTPException(
@@ -105,11 +127,30 @@ async def execute_query(
         )
 
     # 4. Save turn to session history & SQLite
-    await sessions.add_message(request.session_id, "user", request.raw_query)
-    await sessions.add_message(request.session_id, "assistant", response.response_text)
+    query_id = str(uuid.uuid4())
+    result_id = str(uuid.uuid4())
+    resp_dict = response.model_dump()
+
+    await sessions.save_query(
+        query_id=query_id,
+        session_id=sid,
+        raw_query=request.raw_query,
+        structured_query=resp_dict.get("structured_synthesis"),
+        status="completed",
+    )
+    await sessions.save_investigation_result(
+        result_id=result_id,
+        query_id=query_id,
+        session_id=sid,
+        response_payload=resp_dict,
+        generation_mode=resp_dict.get("generation_mode", "deterministic_fallback"),
+        model_name=resp_dict.get("llm_model"),
+    )
+    await sessions.add_message(sid, "user", request.raw_query)
+    await sessions.add_message(sid, "assistant", response.response_text)
 
     # 5. Cache result
-    await cache.set(cache_key, "query", response.model_dump(), ttl_hours=24)
+    await cache.set(cache_key, "query", resp_dict, ttl_hours=24)
 
     return response
 

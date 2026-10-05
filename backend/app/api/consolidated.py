@@ -95,18 +95,19 @@ def api_v1_health():
 async def process_consolidated_query(payload: ConsolidatedQueryRequest) -> Dict[str, Any]:
     """Execute the 6-agent pipeline with SQLite session persistence and response caching."""
     start_time = time.time()
-    logger.info("POST /api/v1/query endpoint invoked")
 
     try:
         raw_q = payload.get_query_string()
 
         # Step 0: Resolve or create session
         sid = payload.session_id.strip() if payload.session_id and payload.session_id.strip() else str(uuid.uuid4())
+        logger.info("POST /api/v1/query endpoint invoked (session_id=%s): %s", sid, raw_q[:80])
+
         session_ctx = await _session_service.get_session(sid)
         if session_ctx is None:
             await _session_service.create_session(
                 session_id=sid,
-                title=raw_q[:60],
+                title=raw_q.strip(),
                 user_preferences=payload.user_preferences.model_dump() if payload.user_preferences else {},
             )
 

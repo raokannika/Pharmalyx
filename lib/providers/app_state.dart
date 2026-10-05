@@ -120,9 +120,10 @@ class AppState with ChangeNotifier {
 
       for (var s in sessions) {
         PharmalyxQueryResponse? resp;
-        if (s['latest_payload'] != null && s['latest_payload'] is Map<String, dynamic>) {
+        final rawPayload = s['latest_payload'];
+        if (rawPayload != null) {
           try {
-            resp = PharmalyxQueryResponse.fromJson(s['latest_payload']);
+            resp = PharmalyxQueryResponse.fromJson(rawPayload);
           } catch (e) {
             debugPrint("Failed to parse response payload for session ${s['session_id']}: $e");
           }
@@ -135,11 +136,21 @@ class AppState with ChangeNotifier {
           dt = DateTime.now();
         }
 
+        String mol = s['primary_molecule']?.toString() ?? 'Unspecified Molecule';
+        if (mol == 'Unspecified Molecule' && resp != null && resp.primaryMolecule.isNotEmpty && resp.primaryMolecule != 'Unspecified Molecule') {
+          mol = resp.primaryMolecule;
+        }
+
+        String summaryText = s['summary']?.toString() ?? '';
+        if (summaryText.isEmpty && resp != null) {
+          summaryText = resp.mainSummary.isNotEmpty ? resp.mainSummary : resp.responseText;
+        }
+
         _history.add({
-          "session_id": s['session_id'],
-          "query": s['title'] ?? 'Research Investigation',
-          "summary": s['summary'] ?? '',
-          "molecule": s['primary_molecule'] ?? 'Unspecified Molecule',
+          "session_id": s['session_id']?.toString() ?? '',
+          "query": s['title']?.toString() ?? 'Research Investigation',
+          "summary": summaryText,
+          "molecule": mol,
           "evidence_count": resp?.evidenceCards.length ?? 0,
           "contradictions_count": resp?.contradictionAlerts.length ?? 0,
           "strength": resp?.evidenceStrength ?? 'Moderate',
@@ -158,10 +169,11 @@ class AppState with ChangeNotifier {
 
   /// Open a previous research session from history
   Future<PharmalyxQueryResponse?> openSession(String sessionId) async {
+    if (sessionId.trim().isEmpty) return null;
     try {
-      final detail = await _apiService.getSession(sessionId);
+      final detail = await _apiService.getSession(sessionId.trim());
       if (detail != null) {
-        _currentSessionId = sessionId;
+        _currentSessionId = sessionId.trim();
         _researchChatMessages.clear();
 
         // Restore conversation messages
@@ -169,18 +181,35 @@ class AppState with ChangeNotifier {
         for (var m in msgs) {
           if (m is Map) {
             _researchChatMessages.add(ResearchChatMessage(
-              role: m['role'] ?? 'user',
-              content: m['content'] ?? '',
+              role: m['role']?.toString() ?? 'user',
+              content: m['content']?.toString() ?? '',
             ));
           }
         }
 
         // Restore latest investigation result
         if (detail['latest_result'] != null && detail['latest_result']['response_payload'] != null) {
-          final payload = detail['latest_result']['response_payload'] as Map<String, dynamic>;
-          _latestResearchResponse = PharmalyxQueryResponse.fromJson(payload);
-          notifyListeners();
-          return _latestResearchResponse;
+          final payload = detail['latest_result']['response_payload'];
+          try {
+            _latestResearchResponse = PharmalyxQueryResponse.fromJson(payload);
+            notifyListeners();
+            return _latestResearchResponse;
+          } catch (e) {
+            debugPrint("Failed to parse latest_result in openSession: $e");
+          }
+        }
+
+        // Fallback: Fetch from session investigations endpoint
+        final investigations = await _apiService.getSessionInvestigations(sessionId.trim());
+        if (investigations.isNotEmpty && investigations.first['response_payload'] != null) {
+          final payload = investigations.first['response_payload'];
+          try {
+            _latestResearchResponse = PharmalyxQueryResponse.fromJson(payload);
+            notifyListeners();
+            return _latestResearchResponse;
+          } catch (e) {
+            debugPrint("Failed to parse investigation fallback payload: $e");
+          }
         }
       }
     } catch (e) {

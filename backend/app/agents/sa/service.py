@@ -90,8 +90,8 @@ class SummarisationService:
             else "Target Clinical Indication"
         )
 
-        # Try Gemini LLM structured synthesis if API key is configured
-        if (settings.USE_GEMINI or settings.USE_GROQ) and (settings.GEMINI_API_KEY or settings.GROQ_API_KEY):
+        # Try Gemini LLM structured synthesis if API key is configured and evidence items exist
+        if items and (settings.USE_GEMINI or settings.USE_GROQ) and (settings.GEMINI_API_KEY or settings.GROQ_API_KEY):
             try:
                 allowed_identifiers = {item.evidence.identifier for item in items}
                 sys_prompt = SYNTHESIS_SYSTEM_PROMPT
@@ -103,6 +103,13 @@ class SummarisationService:
                 if raw_dict and gen_mode == "gemini":
                     raw_dict["generation_mode"] = "gemini"
                     raw_dict["llm_model"] = model_name
+
+                    # Preserve high-risk contradiction safety decision
+                    if contradiction_result and (contradiction_result.high_risk_flag or any(
+                        c.nli_relationship == NLIRelationship.CONTRADICTION for c in (contradiction_result.contradictions or [])
+                    )):
+                        raw_dict["strategic_decision_go_no_go"] = evaluate_strategic_decision(items, contradiction_result)
+
                     try:
                         synthesis_model = ResearchSynthesis(**raw_dict)
                         logger.info("Successfully generated ResearchSynthesis via LLM layer (%s)", model_name)

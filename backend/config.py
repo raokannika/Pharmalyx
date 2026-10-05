@@ -38,7 +38,7 @@ class Settings(BaseSettings):
 
     # --- Models ---
     GEMINI_MODEL: str = "gemini-2.5-flash"
-    GEMINI_EMBEDDING_MODEL: str = "text-embedding-004"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
 
     # --- Pipeline Defaults ---

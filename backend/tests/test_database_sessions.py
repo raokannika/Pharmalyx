@@ -246,6 +246,40 @@ class TestSessionAPIEndpoints(unittest.TestCase):
         self.assertTrue(data2.get("cached", False))
         self.assertEqual(data2["session_id"], sid)
 
+    def test_api_empty_session_id_no_phantoms_and_proper_metadata(self):
+        """Test submitting query with empty session_id generates clean UUID and no phantom 'New Investigation' sessions."""
+        import uuid
+        query_str = f"Can Metformin be repurposed for Alzheimer's disease? [test-{uuid.uuid4().hex[:6]}]"
+
+        # Count existing sessions before query
+        res_before = client.get("/api/v1/sessions")
+        count_before = len(res_before.json())
+
+        # Submit query with empty session_id string
+        res = client.post("/api/v1/query", json={"raw_query": query_str, "session_id": "   "})
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        sid = data["session_id"]
+        self.assertTrue(sid)
+        self.assertNotEqual(sid.strip(), "")
+
+        # Check sessions list: exactly 1 new session created, title preserved, molecule extracted
+        res_after = client.get("/api/v1/sessions")
+        sessions_after = res_after.json()
+        self.assertEqual(len(sessions_after), count_before + 1)
+
+        created_session = next((s for s in sessions_after if s["session_id"] == sid), None)
+        self.assertIsNotNone(created_session)
+        self.assertNotEqual(created_session["title"], "New Investigation")
+        self.assertIn("Metformin", created_session["primary_molecule"])
+
+        # Fetch session details: latest_result is populated
+        res_detail = client.get(f"/api/v1/sessions/{sid}")
+        self.assertEqual(res_detail.status_code, 200)
+        detail = res_detail.json()
+        self.assertIsNotNone(detail.get("latest_result"))
+        self.assertIn("Metformin", str(detail["latest_result"]["response_payload"]))
+
 
 if __name__ == "__main__":
     unittest.main()

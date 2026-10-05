@@ -17,11 +17,32 @@ from typing import Any, Optional, Set, Tuple
 import httpx
 from google import genai
 from google.genai import types
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception
 
 from config import settings
 
 logger = logging.getLogger("pharmalyx.llm")
+
+
+def is_retryable_error(exception: BaseException) -> bool:
+    """Determine whether an API error is transient and safe to retry.
+
+    HTTP 429 / RESOURCE_EXHAUSTED / Quota limit errors are NOT retried
+    so that the pipeline can immediately fall back to the deterministic/controlled fallback
+    without wasting 1-2 minutes in repeated backoffs.
+    """
+    err_msg = str(exception)
+    if any(q in err_msg for q in ("429", "RESOURCE_EXHAUSTED", "Too Many Requests", "Quota exceeded", "quota")):
+        logger.warning("Quota/Rate-limit encountered (429/RESOURCE_EXHAUSTED). Skipping retries to trigger fallback immediately.")
+        return False
+    if any(q in err_msg for q in ("401", "403", "404", "NOT_FOUND", "INVALID_ARGUMENT")):
+        return False
+
+    code = getattr(exception, "code", None) or getattr(exception, "status_code", None)
+    if code in (429, 401, 403, 404, 400):
+        return False
+
+    return True
 
 
 def validate_citations(synthesis_dict: dict[str, Any], allowed_identifiers: Set[str]) -> Tuple[bool, list[str]]:
@@ -154,8 +175,10 @@ class GeminiService:
     # -------------------------------------------------------------------------
 
     @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=2, max=15),
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(multiplier=0.5, min=1, max=3),
+        retry=retry_if_exception(is_retryable_error),
+        reraise=True,
     )
     async def _generate_json_groq(
         self, system_prompt: str, user_prompt: str, temperature: float
@@ -183,8 +206,10 @@ class GeminiService:
                 return self._parse_json_string(content)
 
     @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=2, max=15),
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(multiplier=0.5, min=1, max=3),
+        retry=retry_if_exception(is_retryable_error),
+        reraise=True,
     )
     async def _generate_text_groq(
         self, system_prompt: str, user_prompt: str, temperature: float
@@ -213,9 +238,10 @@ class GeminiService:
     # -------------------------------------------------------------------------
 
     @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=2, max=15),
-        retry=retry_if_exception_type((Exception,)),
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(multiplier=0.5, min=1, max=3),
+        retry=retry_if_exception(is_retryable_error),
+        reraise=True,
     )
     async def _generate_json_gemini(
         self, system_prompt: str, user_prompt: str, temperature: float
@@ -236,8 +262,10 @@ class GeminiService:
             return self._parse_json_string(response.text)
 
     @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=2, max=15),
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(multiplier=0.5, min=1, max=3),
+        retry=retry_if_exception(is_retryable_error),
+        reraise=True,
     )
     async def _generate_text_gemini(
         self, system_prompt: str, user_prompt: str, temperature: float
@@ -409,37 +437,45 @@ class GeminiService:
 
     async def get_embedding(self, text: str) -> list[float]:
         """Get text embedding via Gemini or fallback term-frequency embedding."""
+        clean_text = (text or "").strip()
+        if not clean_text:
+            return self._hash_vector("", 768)
+
         if settings.GEMINI_API_KEY:
             try:
                 client = self._get_client()
                 result = await asyncio.to_thread(
                     client.models.embed_content,
                     model=settings.GEMINI_EMBEDDING_MODEL,
-                    contents=text[:2048],
+                    contents=clean_text[:2048],
                 )
                 if hasattr(result, "embeddings") and result.embeddings:
                     return list(result.embeddings[0].values)
             except Exception as e:
                 logger.warning("Gemini embedding failed: %s", e)
 
-        return self._hash_vector(text, 768)
+        return self._hash_vector(clean_text, 768)
 
     async def get_query_embedding(self, text: str) -> list[float]:
         """Get query embedding."""
+        clean_text = (text or "").strip()
+        if not clean_text:
+            return self._hash_vector("", 768)
+
         if settings.GEMINI_API_KEY:
             try:
                 client = self._get_client()
                 result = await asyncio.to_thread(
                     client.models.embed_content,
                     model=settings.GEMINI_EMBEDDING_MODEL,
-                    contents=text[:2048],
+                    contents=clean_text[:2048],
                 )
                 if hasattr(result, "embeddings") and result.embeddings:
                     return list(result.embeddings[0].values)
             except Exception as e:
                 logger.warning("Gemini query embedding failed: %s", e)
 
-        return self._hash_vector(text, 768)
+        return self._hash_vector(clean_text, 768)
 
     @staticmethod
     def _hash_vector(text: str, dim: int = 768) -> list[float]:

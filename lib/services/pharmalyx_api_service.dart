@@ -23,9 +23,10 @@ class PharmalyxApiService {
   }) async {
     final url = Uri.parse('$baseUrl/api/v1/query');
 
-    final payload = {
+    final payload = <String, dynamic>{
       'raw_query': rawQuery,
-      'session_id': sessionId ?? '',
+      if (sessionId != null && sessionId.trim().isNotEmpty)
+        'session_id': sessionId.trim(),
       'conversation_history': conversationHistory ?? [],
       'user_preferences': {
         'verbosity': verbosity,
@@ -43,7 +44,7 @@ class PharmalyxApiService {
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode(payload),
           )
-          .timeout(const Duration(seconds: 90));
+          .timeout(const Duration(seconds: 180));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;

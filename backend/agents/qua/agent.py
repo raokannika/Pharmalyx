@@ -187,11 +187,14 @@ class QueryUnderstandingAgent:
             recency_bias=bool(tf.get("recency_bias", True)),
         )
 
-        # Generate pubmed query string if empty
+        # Generate pubmed query string if empty or unformatted
         pubmed_str = result.get("pubmed_query_string", "")
+        has_indication = bool(grounding.target_indication and grounding.target_indication not in ("Unspecified Indication", "None", raw_query))
         if not pubmed_str:
-            if molecule_identified:
+            if molecule_identified and has_indication:
                 pubmed_str = f'"{primary_molecule}"[TIAB] AND "{grounding.target_indication}"[TIAB]'
+            elif molecule_identified:
+                pubmed_str = f'"{primary_molecule}"[TIAB]'
             else:
                 pubmed_str = raw_query
 
@@ -199,7 +202,7 @@ class QueryUnderstandingAgent:
         ct_params = result.get("clinicaltrials_params", {})
         if not ct_params.get("condition") and not ct_params.get("intervention"):
             ct_params = {
-                "condition": grounding.target_indication if grounding.target_indication != "Unspecified Indication" else raw_query,
+                "condition": grounding.target_indication if has_indication else "",
                 "intervention": primary_molecule if molecule_identified else "",
             }
 
@@ -221,7 +224,7 @@ class QueryUnderstandingAgent:
         import re
         molecule = "Unspecified Molecule"
         identified = False
-        indication = raw_query
+        indication = "Unspecified Indication"
 
         # Heuristic drug name search
         m = re.search(r'\b(Metformin|Montelukast|Propranolol|Semaglutide|Pembrolizumab|Donepezil|Aspirin|Cannabidiol|Atorvastatin|Losartan)\b', raw_query, re.IGNORECASE)
@@ -229,14 +232,33 @@ class QueryUnderstandingAgent:
             molecule = m.group(1).capitalize()
             identified = True
 
-        # Heuristic indication extraction (strip 'repurposed for', 'repurposing for', 'treatment of')
-        ind_m = re.search(r'(?:repurposed\s+for|repurposing\s+potential\s+of\s+[A-Za-z0-9]+\s+for|treatment\s+of|treat|for)\s+([A-Za-z0-9\s\'\-]+)', raw_query, re.IGNORECASE)
-        if ind_m:
-            indication = ind_m.group(1).strip()
-            # Clean up trailing punctuation or question marks
-            indication = re.sub(r'[\?\.\!]$', '', indication).strip()
+        # Heuristic indication extraction
+        # 1. Direct disease keyword check
+        dis_m = re.search(r'\b(asthma|copd|bronchitis|alzheimer\'?s(?:\s+disease)?|parkinson\'?s(?:\s+disease)?|type 2 diabetes|diabetes mellitus|diabetes|hypertension|multiple sclerosis|rheumatoid arthritis|breast cancer|lung cancer|prostate cancer|melanoma|glioblastoma|covid-19|sars-cov-2|depression|schizophrenia|atherosclerosis|hyperlipidemia|heart failure|stroke|epilepsy|obesity|dementia|nafld|nash)\b', raw_query, re.IGNORECASE)
+        if dis_m:
+            matched_dis = dis_m.group(1).strip()
+            indication = matched_dis.title() if matched_dis.islower() else matched_dis
+        else:
+            # 2. Preposition / Action verb phrase extraction
+            ind_m = re.search(r'(?:repurposed\s+for|repurposing(?:\s+potential)?\s+(?:of\s+[A-Za-z0-9\-]+\s+)?for|in\s+treating|in\s+the\s+treatment\s+of|treatment\s+of|treating|treat|for\s+managing|for\s+the\s+management\s+of|management\s+of|for\s+the\s+prevention\s+of|prevention\s+of|preventing|in\s+patients\s+with|in|for|against|on)\s+([A-Za-z0-9\s\'\-]+)', raw_query, re.IGNORECASE)
+            if ind_m:
+                cand = ind_m.group(1).strip()
+                cand = re.sub(r'^(?:treating|the\s+treatment\s+of|treatment\s+of|managing|the\s+management\s+of|management\s+of|preventing|the\s+prevention\s+of|prevention\s+of)\s+', '', cand, flags=re.IGNORECASE).strip()
+                cand = re.sub(r'[\?\.\!;,]+$', '', cand).strip()
+                words = cand.split()
+                if cand and len(words) <= 5 and not any(w.lower() == molecule.lower() for w in words):
+                    indication = cand.title() if cand.islower() else cand
 
-        pubmed_str = f'{molecule} {indication}' if identified else raw_query
+        has_indication = (indication != "Unspecified Indication" and indication.strip() != "")
+        if identified and has_indication:
+            pubmed_str = f'"{molecule}"[TIAB] AND "{indication}"[TIAB]'
+            ct_condition = indication
+        elif identified:
+            pubmed_str = f'"{molecule}"[TIAB]'
+            ct_condition = ""
+        else:
+            pubmed_str = raw_query
+            ct_condition = indication if has_indication else ""
 
         return StructuredQuery(
             grounding=MoleculeGrounding(
@@ -247,6 +269,6 @@ class QueryUnderstandingAgent:
             ),
             entities=[ExtractedEntity(entity_text=molecule, entity_type="Drug", canonical_name=molecule)] if identified else [],
             pubmed_query_string=pubmed_str,
-            clinicaltrials_params={"condition": indication, "intervention": molecule if identified else ""},
+            clinicaltrials_params={"condition": ct_condition, "intervention": molecule if identified else ""},
             processing_time_ms=int((time.time() - start) * 1000),
         )

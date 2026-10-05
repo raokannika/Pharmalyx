@@ -66,17 +66,57 @@ class TestQueryUnderstandingAgent(unittest.TestCase):
         # Ensure common stop words like "what", "is", "the", "of", "in" are excluded
         self.assertNotIn("what", [k.lower() for k in result.extracted_keywords])
 
-    def test_structured_query_returned(self):
-        """Test that a valid StructuredQuery object is returned by understand_query()."""
-        query = "Can Metformin treat Alzheimer's disease?"
-        result = understand_query(query)
+    def test_montelukast_asthma_extraction(self):
+        """Test extraction for 'What is the efficacy and safety of montelukast in treating asthma?'"""
+        query = "What is the efficacy and safety of montelukast in treating asthma?"
+        result = self.service.process_query(query)
 
-        self.assertIsInstance(result, StructuredQuery)
-        self.assertIsNotNone(result.query_id)
-        self.assertEqual(result.original_query, query)
         self.assertEqual(len(result.molecules), 1)
-        self.assertEqual(result.molecules[0].name, "Metformin")
-        self.assertIsNotNone(result.created_at)
+        self.assertEqual(result.molecules[0].name, "Montelukast")
+        self.assertIsNotNone(result.target_indication)
+        self.assertEqual(result.target_indication.lower(), "asthma")
+
+    def test_query_without_explicit_indication(self):
+        """Test extraction for query without explicit indication."""
+        query = "What are the adverse effects of Montelukast?"
+        result = self.service.process_query(query)
+
+        self.assertEqual(len(result.molecules), 1)
+        self.assertEqual(result.molecules[0].name, "Montelukast")
+        self.assertIsNone(result.target_indication)
+
+    def test_agents_qua_montelukast_asthma_grounding_and_params(self):
+        """Test agents.qua.agent fallback and parsing produces focused indication and search params."""
+        from agents.qua.agent import QueryUnderstandingAgent
+        from services.gemini_service import GeminiService
+
+        agent = QueryUnderstandingAgent(GeminiService())
+        # Use fallback method directly to test deterministic logic without requiring live API key
+        sq = agent._fallback_query("What is the efficacy and safety of montelukast in treating asthma?", 0.0)
+
+        self.assertEqual(sq.grounding.primary_molecule, "Montelukast")
+        self.assertTrue(sq.grounding.molecule_identified)
+        self.assertEqual(sq.grounding.target_indication.lower(), "asthma")
+        self.assertEqual(sq.clinicaltrials_params.get("condition", "").lower(), "asthma")
+        self.assertEqual(sq.clinicaltrials_params.get("intervention"), "Montelukast")
+        self.assertIn("Montelukast", sq.pubmed_query_string)
+        self.assertIn("Asthma", sq.pubmed_query_string)
+        self.assertNotIn("What is the efficacy", sq.pubmed_query_string)
+
+    def test_agents_qua_no_indication_fallback(self):
+        """Test agents.qua.agent fallback when no indication is present."""
+        from agents.qua.agent import QueryUnderstandingAgent
+        from services.gemini_service import GeminiService
+
+        agent = QueryUnderstandingAgent(GeminiService())
+        sq = agent._fallback_query("What is the mechanism of action of Montelukast?", 0.0)
+
+        self.assertEqual(sq.grounding.primary_molecule, "Montelukast")
+        self.assertEqual(sq.grounding.target_indication, "Unspecified Indication")
+        self.assertEqual(sq.clinicaltrials_params.get("condition"), "")
+        self.assertEqual(sq.clinicaltrials_params.get("intervention"), "Montelukast")
+        self.assertIn("Montelukast", sq.pubmed_query_string)
+        self.assertNotIn("What is the mechanism", sq.pubmed_query_string)
 
 
 if __name__ == "__main__":

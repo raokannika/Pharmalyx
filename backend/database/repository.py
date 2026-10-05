@@ -40,9 +40,9 @@ class ResearchRepository:
         metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Create a new research session."""
-        sid = session_id or str(uuid.uuid4())
+        sid = session_id.strip() if session_id and session_id.strip() else str(uuid.uuid4())
         now = _now_iso()
-        s_title = title or "New Investigation"
+        s_title = title.strip() if title and title.strip() else "New Investigation"
         prefs_json = json.dumps(user_preferences or {}, default=str)
         meta_json = json.dumps(metadata or {}, default=str)
 
@@ -70,8 +70,12 @@ class ResearchRepository:
 
     async def get_session(self, session_id: str) -> Optional[Dict[str, Any]]:
         """Retrieve a session by ID along with its queries and latest investigation result."""
+        if not session_id or not session_id.strip():
+            return None
+        sid = session_id.strip()
+
         async with get_db_connection(self.db_path) as db:
-            cursor = await db.execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,))
+            cursor = await db.execute("SELECT * FROM sessions WHERE session_id = ?", (sid,))
             s_row = await cursor.fetchone()
             if not s_row:
                 return None
@@ -79,7 +83,7 @@ class ResearchRepository:
             # Fetch associated queries
             q_cursor = await db.execute(
                 "SELECT * FROM queries WHERE session_id = ? ORDER BY query_timestamp ASC",
-                (session_id,),
+                (sid,),
             )
             q_rows = await q_cursor.fetchall()
             queries = []
@@ -96,7 +100,7 @@ class ResearchRepository:
             # Fetch latest investigation result
             r_cursor = await db.execute(
                 "SELECT * FROM investigation_results WHERE session_id = ? ORDER BY created_at DESC LIMIT 1",
-                (session_id,),
+                (sid,),
             )
             r_row = await r_cursor.fetchone()
             latest_result = None
@@ -125,13 +129,14 @@ class ResearchRepository:
             }
 
     async def list_sessions(self, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
-        """List previous sessions with summary information."""
+        """List previous sessions with summary information and molecule fallbacks."""
         async with get_db_connection(self.db_path) as db:
             cursor = await db.execute(
                 """
                 SELECT s.*, 
                        (SELECT COUNT(*) FROM queries q WHERE q.session_id = s.session_id) AS query_count,
-                       (SELECT response_payload FROM investigation_results ir WHERE ir.session_id = s.session_id ORDER BY created_at DESC LIMIT 1) AS latest_payload
+                       (SELECT response_payload FROM investigation_results ir WHERE ir.session_id = s.session_id ORDER BY created_at DESC LIMIT 1) AS latest_payload,
+                       (SELECT structured_query FROM queries q WHERE q.session_id = s.session_id ORDER BY query_timestamp DESC LIMIT 1) AS latest_sq
                 FROM sessions s
                 ORDER BY s.updated_at DESC
                 LIMIT ? OFFSET ?
@@ -144,9 +149,41 @@ class ResearchRepository:
                 latest_payload = json.loads(r["latest_payload"]) if r["latest_payload"] else None
                 molecule = "Unspecified Molecule"
                 summary = ""
-                if latest_payload:
-                    molecule = latest_payload.get("primary_molecule") or latest_payload.get("molecule_overview") or molecule
-                    summary = latest_payload.get("main_summary") or latest_payload.get("final_answer") or ""
+                if latest_payload and isinstance(latest_payload, dict):
+                    molecule = (
+                        latest_payload.get("primary_molecule")
+                        or (latest_payload.get("structured_query", {}).get("target_molecule") if isinstance(latest_payload.get("structured_query"), dict) else None)
+                        or latest_payload.get("molecule_overview")
+                        or molecule
+                    )
+                    summary = (
+                        latest_payload.get("main_summary")
+                        or (latest_payload.get("structured_synthesis", {}).get("executive_summary") if isinstance(latest_payload.get("structured_synthesis"), dict) else None)
+                        or latest_payload.get("final_answer")
+                        or latest_payload.get("response_text")
+                        or ""
+                    )
+
+                if molecule == "Unspecified Molecule" and r["latest_sq"]:
+                    try:
+                        sq_data = json.loads(r["latest_sq"])
+                        if isinstance(sq_data, dict):
+                            mols = sq_data.get("molecules") or []
+                            if mols and isinstance(mols, list):
+                                molecule = mols[0] if isinstance(mols[0], str) else mols[0].get("name", molecule)
+                    except Exception:
+                        pass
+
+                if molecule == "Unspecified Molecule" and r["title"] and r["title"] != "New Investigation":
+                    title_str = r["title"].strip()
+                    if " in " in title_str:
+                        molecule = title_str.split(" in ")[0].strip()
+                    elif " - " in title_str:
+                        molecule = title_str.split(" - ")[0].strip()
+                    elif " " in title_str:
+                        first_word = title_str.split()[0].strip()
+                        if len(first_word) > 2 and first_word.lower() not in ("can", "how", "what", "does", "is"):
+                            molecule = first_word
 
                 results.append({
                     "session_id": r["session_id"],

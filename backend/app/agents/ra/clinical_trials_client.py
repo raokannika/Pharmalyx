@@ -25,15 +25,20 @@ class ClinicalTrialsClient:
         mol_str = molecules[0] if molecules else ""
         disease_str = structured_query.target_indication or ""
 
+        if disease_str in ("Target Clinical Indication", "Unspecified Indication", "None"):
+            disease_str = ""
+        if mol_str in ("Target Compound", "Unspecified Molecule", "None"):
+            mol_str = ""
+
         logger.info(f"ClinicalTrialsClient querying v2 API for intervention='{mol_str}', condition='{disease_str}'")
 
         params = {
             "format": "json",
             "pageSize": min(max_results, 20),
         }
-        if disease_str and disease_str != "Target Clinical Indication":
+        if disease_str:
             params["query.cond"] = disease_str
-        if mol_str and mol_str != "Target Compound":
+        if mol_str:
             params["query.intr"] = mol_str
 
         if "query.cond" not in params and "query.intr" not in params:

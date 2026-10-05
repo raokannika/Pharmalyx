@@ -1,6 +1,21 @@
 
 import 'dart:convert';
 
+/// Helper functions for safe numeric parsing from dynamic backend/database values.
+double _toDouble(dynamic val, [double def = 0.0]) {
+  if (val == null) return def;
+  if (val is num) return val.toDouble();
+  if (val is String) return double.tryParse(val) ?? def;
+  return def;
+}
+
+int _toInt(dynamic val, [int def = 0]) {
+  if (val == null) return def;
+  if (val is num) return val.toInt();
+  if (val is String) return int.tryParse(val) ?? def;
+  return def;
+}
+
 /// Flutter Dart models matching Pharmalyx backend JSON response.
 
 class EQSComponents {
@@ -18,13 +33,15 @@ class EQSComponents {
     this.studyQuality = 0.0,
   });
 
-  factory EQSComponents.fromJson(Map<String, dynamic> json) {
+  factory EQSComponents.fromJson(dynamic json) {
+    if (json == null || json is! Map) return EQSComponents();
+    final map = Map<String, dynamic>.from(json);
     return EQSComponents(
-      semanticSimilarity: (json['semantic_similarity'] as num?)?.toDouble() ?? 0.0,
-      journalImpact: (json['journal_impact'] as num?)?.toDouble() ?? 0.0,
-      recency: (json['recency'] as num?)?.toDouble() ?? 0.0,
-      citationImpact: (json['citation_impact'] as num?)?.toDouble() ?? 0.0,
-      studyQuality: (json['study_quality'] as num?)?.toDouble() ?? 0.0,
+      semanticSimilarity: _toDouble(map['semantic_similarity'] ?? map['semanticSimilarity']),
+      journalImpact: _toDouble(map['journal_impact'] ?? map['impact_factor'] ?? map['journalImpact']),
+      recency: _toDouble(map['recency'] ?? map['recency_score'] ?? map['recencyScore']),
+      citationImpact: _toDouble(map['citation_impact'] ?? map['citation_score'] ?? map['citationImpact']),
+      studyQuality: _toDouble(map['study_quality'] ?? map['study_type_score'] ?? map['studyQuality']),
     );
   }
 }
@@ -64,23 +81,40 @@ class PharmalyxEvidenceCard {
     this.contradictionBadge,
   });
 
-  factory PharmalyxEvidenceCard.fromJson(Map<String, dynamic> json) {
+  factory PharmalyxEvidenceCard.fromJson(dynamic json) {
+    if (json == null || json is! Map) {
+      return PharmalyxEvidenceCard(
+        docId: '',
+        title: '',
+        authorsShort: '',
+        journal: '',
+        year: 0,
+        url: '',
+        abstractExcerpt: '',
+        studyType: 'unknown',
+        eqsScore: 0.0,
+        eqsComponents: EQSComponents(),
+        source: 'pubmed',
+        hasContradiction: false,
+      );
+    }
+    final map = Map<String, dynamic>.from(json);
     return PharmalyxEvidenceCard(
-      docId: json['doc_id'] ?? '',
-      title: json['title'] ?? '',
-      authorsShort: json['authors_short'] ?? '',
-      journal: json['journal'] ?? '',
-      year: (json['year'] as num?)?.toInt() ?? 0,
-      pmid: json['pmid'],
-      doi: json['doi'],
-      url: json['url'] ?? '',
-      abstractExcerpt: json['abstract_excerpt'] ?? '',
-      studyType: json['study_type'] ?? 'unknown',
-      eqsScore: (json['eqs_score'] as num?)?.toDouble() ?? 0.0,
-      eqsComponents: EQSComponents.fromJson(json['eqs_components'] ?? {}),
-      source: json['source'] ?? 'pubmed',
-      hasContradiction: json['has_contradiction'] ?? false,
-      contradictionBadge: json['contradiction_badge'],
+      docId: map['doc_id']?.toString() ?? map['identifier']?.toString() ?? map['id']?.toString() ?? '',
+      title: map['title']?.toString() ?? '',
+      authorsShort: map['authors_short']?.toString() ?? map['authors']?.toString() ?? map['study_type']?.toString() ?? '',
+      journal: map['journal']?.toString() ?? map['source']?.toString() ?? '',
+      year: _toInt(map['year'] ?? (map['publication_date'] != null && map['publication_date'].toString().length >= 4 ? map['publication_date'].toString().substring(0, 4) : 0)),
+      pmid: map['pmid']?.toString() ?? (map['doc_id'] != null && map['doc_id'].toString().startsWith('PMID:') ? map['doc_id'].toString() : null),
+      doi: map['doi']?.toString(),
+      url: map['url']?.toString() ?? map['source_url']?.toString() ?? '',
+      abstractExcerpt: map['abstract_excerpt']?.toString() ?? map['abstract_content']?.toString() ?? map['snippet']?.toString() ?? '',
+      studyType: map['study_type']?.toString() ?? 'unknown',
+      eqsScore: _toDouble(map['eqs_score'] ?? map['eqs'] ?? map['score']),
+      eqsComponents: EQSComponents.fromJson(map['eqs_components'] ?? map['score_components'] ?? {}),
+      source: map['source']?.toString() ?? 'pubmed',
+      hasContradiction: map['has_contradiction'] == true,
+      contradictionBadge: map['contradiction_badge']?.toString(),
     );
   }
 }
@@ -110,18 +144,33 @@ class PharmalyxContradictionAlert {
     required this.explanation,
   });
 
-  factory PharmalyxContradictionAlert.fromJson(Map<String, dynamic> json) {
+  factory PharmalyxContradictionAlert.fromJson(dynamic json) {
+    if (json == null || json is! Map) {
+      return PharmalyxContradictionAlert(
+        alertId: '',
+        severity: 'medium',
+        entity: '',
+        headline: '',
+        claim1Excerpt: '',
+        claim1Source: '',
+        claim2Excerpt: '',
+        claim2Source: '',
+        contraScore: 0.0,
+        explanation: '',
+      );
+    }
+    final map = Map<String, dynamic>.from(json);
     return PharmalyxContradictionAlert(
-      alertId: json['alert_id'] ?? '',
-      severity: json['severity'] ?? 'medium',
-      entity: json['entity'] ?? '',
-      headline: json['headline'] ?? '',
-      claim1Excerpt: json['claim_1_excerpt'] ?? '',
-      claim1Source: json['claim_1_source'] ?? '',
-      claim2Excerpt: json['claim_2_excerpt'] ?? '',
-      claim2Source: json['claim_2_source'] ?? '',
-      contraScore: (json['contra_score'] as num?)?.toDouble() ?? 0.0,
-      explanation: json['explanation'] ?? '',
+      alertId: map['alert_id']?.toString() ?? map['contradiction_id']?.toString() ?? '',
+      severity: map['severity']?.toString() ?? 'medium',
+      entity: map['entity']?.toString() ?? '',
+      headline: map['headline']?.toString() ?? '',
+      claim1Excerpt: map['claim_1_excerpt']?.toString() ?? map['claim_1']?.toString() ?? '',
+      claim1Source: map['claim_1_source']?.toString() ?? '',
+      claim2Excerpt: map['claim_2_excerpt']?.toString() ?? map['claim_2']?.toString() ?? '',
+      claim2Source: map['claim_2_source']?.toString() ?? '',
+      contraScore: _toDouble(map['contra_score'] ?? map['score']),
+      explanation: map['explanation']?.toString() ?? '',
     );
   }
 }
@@ -139,12 +188,16 @@ class KeyFinding {
     required this.evidenceLevel,
   });
 
-  factory KeyFinding.fromJson(Map<String, dynamic> json) {
+  factory KeyFinding.fromJson(dynamic json) {
+    if (json == null || json is! Map) {
+      return KeyFinding(finding: json?.toString() ?? '', citation: '', evidenceLevel: 'Moderate');
+    }
+    final map = Map<String, dynamic>.from(json);
     return KeyFinding(
-      finding: json['finding'] ?? '',
-      citation: json['citation'] ?? '',
-      pmid: json['pmid'],
-      evidenceLevel: json['evidence_level'] ?? 'Moderate',
+      finding: map['finding']?.toString() ?? '',
+      citation: map['citation']?.toString() ?? '',
+      pmid: map['pmid']?.toString(),
+      evidenceLevel: map['evidence_level']?.toString() ?? 'Moderate',
     );
   }
 }
@@ -162,12 +215,16 @@ class RecommendedReading {
     required this.justification,
   });
 
-  factory RecommendedReading.fromJson(Map<String, dynamic> json) {
+  factory RecommendedReading.fromJson(dynamic json) {
+    if (json == null || json is! Map) {
+      return RecommendedReading(title: json?.toString() ?? '', citation: '', justification: '');
+    }
+    final map = Map<String, dynamic>.from(json);
     return RecommendedReading(
-      title: json['title'] ?? '',
-      citation: json['citation'] ?? '',
-      pmid: json['pmid'],
-      justification: json['justification'] ?? '',
+      title: map['title']?.toString() ?? '',
+      citation: map['citation']?.toString() ?? '',
+      pmid: map['pmid']?.toString(),
+      justification: map['justification']?.toString() ?? '',
     );
   }
 }
@@ -319,14 +376,65 @@ class PharmalyxQueryResponse {
     required this.bibtex,
   });
 
-  factory PharmalyxQueryResponse.fromJson(Map<String, dynamic> json) {
+  factory PharmalyxQueryResponse.fromJson(dynamic rawJson) {
+    if (rawJson == null) {
+      return PharmalyxQueryResponse(
+        primaryMolecule: 'Unspecified Molecule',
+        targetIndication: 'Unspecified Indication',
+        moleculeIdentified: false,
+        responseText: '',
+        intentLabel: '',
+        entityLabels: [],
+        evidenceCards: [],
+        contradictionAlerts: [],
+        followUpSuggestions: [],
+        evidenceStrength: 'Moderate',
+        evidenceStrengthRationale: '',
+        evidenceSummary: PharmalyxEvidenceSummary(),
+        mainSummary: '',
+        keyFindings: [],
+        studyPopulations: '',
+        methodologicalLimitations: '',
+        recommendedReadings: [],
+        sourceStatuses: {},
+        totalSourcesRetrieved: 0,
+        sourcesAnalysed: 0,
+        processingTimeMs: 0,
+        sessionId: '',
+        isValidForPdf: true,
+        validationWarnings: [],
+        bibtex: '',
+      );
+    }
+
+    Map<String, dynamic> json;
+    if (rawJson is String) {
+      try {
+        json = jsonDecode(rawJson) as Map<String, dynamic>;
+      } catch (_) {
+        json = {'response_text': rawJson};
+      }
+    } else if (rawJson is Map) {
+      json = Map<String, dynamic>.from(rawJson);
+    } else {
+      json = {};
+    }
+
+    // Safely parse source statuses
+    final sourceMap = <String, String>{};
+    if (json['source_statuses'] is Map) {
+      (json['source_statuses'] as Map).forEach((k, v) {
+        sourceMap[k.toString()] = v.toString();
+      });
+    }
+
     return PharmalyxQueryResponse(
-      primaryMolecule: json['primary_molecule'] ?? 'Unspecified Molecule',
-      targetIndication: json['target_indication'] ?? 'Unspecified Indication',
-      moleculeIdentified: json['molecule_identified'] ?? true,
-      responseText: json['response_text'] ?? '',
-      intentLabel: json['intent_label'] ?? '',
-      entityLabels: List<String>.from(json['entity_labels'] ?? []),
+      primaryMolecule: json['primary_molecule']?.toString() ?? 'Unspecified Molecule',
+      targetIndication: json['target_indication']?.toString() ?? 'Unspecified Indication',
+      moleculeIdentified: json['molecule_identified'] == true || json['molecule_identified'] == null,
+      responseText: json['response_text']?.toString() ?? json['final_answer']?.toString() ?? '',
+      intentLabel: json['intent_label']?.toString() ?? '',
+      entityLabels: (json['entity_labels'] as List? ?? []).map((e) => e.toString()).toList(),
       evidenceCards: (json['evidence_cards'] as List? ?? [])
           .map((c) => PharmalyxEvidenceCard.fromJson(c))
           .toList(),
@@ -334,27 +442,29 @@ class PharmalyxQueryResponse {
           .map((a) => PharmalyxContradictionAlert.fromJson(a))
           .where((a) => a.claim1Excerpt.trim().isNotEmpty && a.claim2Excerpt.trim().isNotEmpty)
           .toList(),
-      followUpSuggestions: List<String>.from(json['follow_up_suggestions'] ?? []),
-      evidenceStrength: json['evidence_strength'] ?? 'Moderate',
-      evidenceStrengthRationale: json['evidence_strength_rationale'] ?? '',
+      followUpSuggestions: (json['follow_up_suggestions'] as List? ?? json['suggested_followups'] as List? ?? [])
+          .map((f) => f.toString())
+          .toList(),
+      evidenceStrength: json['evidence_strength']?.toString() ?? 'Moderate',
+      evidenceStrengthRationale: json['evidence_strength_rationale']?.toString() ?? '',
       evidenceSummary: PharmalyxEvidenceSummary.fromJson(json['structured_synthesis'] ?? json['evidence_summary'] ?? {}),
-      mainSummary: json['main_summary'] ?? '',
+      mainSummary: json['main_summary']?.toString() ?? json['final_answer']?.toString() ?? '',
       keyFindings: (json['key_findings'] as List? ?? [])
           .map((k) => KeyFinding.fromJson(k))
           .toList(),
-      studyPopulations: json['study_populations'] ?? '',
-      methodologicalLimitations: json['methodological_limitations'] ?? '',
+      studyPopulations: json['study_populations']?.toString() ?? '',
+      methodologicalLimitations: json['methodological_limitations']?.toString() ?? '',
       recommendedReadings: (json['recommended_readings'] as List? ?? [])
           .map((r) => RecommendedReading.fromJson(r))
           .toList(),
-      sourceStatuses: Map<String, String>.from(json['source_statuses'] ?? {}),
-      totalSourcesRetrieved: (json['total_sources_retrieved'] as num?)?.toInt() ?? 0,
-      sourcesAnalysed: (json['sources_analysed'] as num?)?.toInt() ?? 0,
-      processingTimeMs: (json['processing_time_ms'] as num?)?.toInt() ?? 0,
-      sessionId: json['session_id'] ?? '',
-      isValidForPdf: json['is_valid_for_pdf'] ?? true,
-      validationWarnings: List<String>.from(json['validation_warnings'] ?? []),
-      bibtex: json['bibtex'] ?? '',
+      sourceStatuses: sourceMap,
+      totalSourcesRetrieved: _toInt(json['total_sources_retrieved']),
+      sourcesAnalysed: _toInt(json['sources_analysed']),
+      processingTimeMs: _toInt(json['processing_time_ms']),
+      sessionId: json['session_id']?.toString() ?? '',
+      isValidForPdf: json['is_valid_for_pdf'] == true || json['is_valid_for_pdf'] == null,
+      validationWarnings: (json['validation_warnings'] as List? ?? []).map((w) => w.toString()).toList(),
+      bibtex: json['bibtex']?.toString() ?? '',
     );
   }
 }

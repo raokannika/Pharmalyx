@@ -26,6 +26,11 @@ class PubMedClient:
         mol_str = molecules[0] if molecules else ""
         disease_str = structured_query.target_indication or ""
 
+        if disease_str in ("Target Clinical Indication", "Unspecified Indication", "None"):
+            disease_str = ""
+        if mol_str in ("Target Compound", "Unspecified Molecule", "None"):
+            mol_str = ""
+
         if mol_str and disease_str:
             term = f"{mol_str} AND {disease_str}"
         elif mol_str:

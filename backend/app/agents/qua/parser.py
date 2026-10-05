@@ -42,7 +42,7 @@ KNOWN_DRUGS: set[str] = {
 # Known disease patterns
 DISEASE_PATTERNS: List[str] = [
     r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:disease|syndrome|disorder|cancer|carcinoma|lymphoma|leukemia|infection|dementia))\b",
-    r"\b(alzheimer's(?:\s+disease)?|parkinson's(?:\s+disease)?|type 2 diabetes|diabetes mellitus|hypertension|multiple sclerosis|rheumatoid arthritis|breast cancer|lung cancer|prostate cancer|melanoma|glioblastoma|covid-19|sars-cov-2|depression|schizophrenia)\b"
+    r"\b(asthma|copd|bronchitis|alzheimer's(?:\s+disease)?|parkinson's(?:\s+disease)?|type 2 diabetes|diabetes mellitus|diabetes|hypertension|multiple sclerosis|rheumatoid arthritis|breast cancer|lung cancer|prostate cancer|melanoma|glioblastoma|covid-19|sars-cov-2|depression|schizophrenia|atherosclerosis|hyperlipidemia|heart failure|stroke|epilepsy|obesity|dementia|nafld|nash)\b",
 ]
 
 
@@ -115,15 +115,25 @@ class QueryParser:
                 found = match.group(1).strip()
                 return found.title() if found.islower() else found
 
-        # Fallback heuristic: phrase after 'for', 'treat', 'in', or 'against'
+        # Fallback heuristic: phrase after indication prepositions and action phrases
         fallback_match = re.search(
-            r"\b(?:for|treat|in|against)\s+([A-Za-z]+(?:\s+[A-Za-z]+)*)", text, re.IGNORECASE
+            r"\b(?:repurposed\s+for|repurposing(?:\s+potential)?\s+(?:of\s+[A-Za-z0-9\-]+\s+)?for|in\s+treating|in\s+the\s+treatment\s+of|treatment\s+of|treating|treat|for\s+managing|for\s+the\s+management\s+of|management\s+of|for\s+the\s+prevention\s+of|prevention\s+of|preventing|in\s+patients\s+with|in|for|against|on)\s+([A-Za-z0-9\s\'\-]+)",
+            text,
+            re.IGNORECASE,
         )
         if fallback_match:
             candidate = fallback_match.group(1).strip()
+            # Strip leading action verbs/articles
+            candidate = re.sub(
+                r"^(?:treating|the\s+treatment\s+of|treatment\s+of|managing|the\s+management\s+of|management\s+of|preventing|the\s+prevention\s+of|prevention\s+of)\s+",
+                "",
+                candidate,
+                flags=re.IGNORECASE,
+            ).strip()
+            candidate = re.sub(r"[\?\.\!;,]+$", "", candidate).strip()
             words = candidate.split()
-            if len(words) <= 4 and not any(w.lower() in KNOWN_DRUGS for w in words):
-                return candidate.title()
+            if candidate and len(words) <= 5 and not any(w.lower() in KNOWN_DRUGS for w in words):
+                return candidate.title() if candidate.islower() else candidate
 
         return None
 
