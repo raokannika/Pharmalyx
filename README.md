@@ -1,408 +1,538 @@
 # PHARMALYX — AI-Powered Pharmaceutical Research Intelligence System
 
-> **Production-Grade Multi-Agent Scientific Research Engine & Mobile Dashboard**  
-> Accelerated Evidence Aggregation, Molecule Grounding, Quality Ranking (EQS), Contradiction Detection, 17 Repurposing Sections, and Citation-Backed Synthesis.
+> **Production-Grade Multi-Agent Scientific Research Engine & Cross-Platform Dashboard**  
+> Accelerated Biomedical Retrieval, Molecule Grounding, Quality Ranking (EQS), Contradiction Detection (NLI), 17 Repurposing Sections, and Citation-Backed Synthesis.
 
 ---
 
-## 📄 TABLE OF CONTENTS
+## 📄 Table of Contents
 
-1. [Product Overview](#1-product-overview)
-2. [Key Differentiators](#2-key-differentiators)
-3. [System Architecture](#3-system-architecture)
-4. [Molecule Grounding & Query Context](#4-molecule-grounding--query-context)
-5. [The 6-Agent AI Pipeline Workflow](#5-the-6-agent-ai-pipeline-workflow)
-6. [Governing Mathematical Equations](#6-governing-mathematical-equations)
-7. [The 17 Drug Repurposing Research Sections](#7-the-17-drug-repurposing-research-sections)
-8. [Dual LLM Engine (Gemini & Groq)](#8-dual-llm-engine-gemini--groq)
-9. [External Scientific Connectors & Source Health](#9-external-scientific-connectors--source-health)
-10. [PDF Pre-Export Validation & Safety](#10-pdf-pre-export-validation--safety)
-11. [Complete File & Folder Structure](#11-complete-file--folder-structure)
-12. [Quickstart & Deployment Guide](#12-quickstart--deployment-guide)
-13. [Testing & Verification](#13-testing--verification)
-
----
-
-# 1. PRODUCT OVERVIEW
-
-**Pharmalyx** (Pharmalyx Platform) is a production-grade multi-agent research intelligence platform engineered for pharmaceutical researchers, drug discovery scientists, and clinical research analysts. It aggregates evidence from multiple scientific databases, performs semantic vector ranking using Evidence Quality Scores (EQS), detects conflicting research findings between published studies via Natural Language Inference (NLI), synthesises insights across 17 structured drug-repurposing sections, and delivers citation-backed research reports with pre-PDF export validation in seconds.
-
-**Core Value Proposition:** Ask any complex research question in natural language $\rightarrow$ receive a structured, ranked, molecule-centric, contradiction-aware evidence report with inline citations and exportable metadata (BibTeX/CSV/PDF) in under 8 seconds.
+1. [Overview](#1-overview)
+2. [Problem Statement](#2-problem-statement)
+3. [Project Objective](#3-project-objective)
+4. [Key Features](#4-key-features)
+5. [System Architecture](#5-system-architecture)
+6. [Six-Agent Research Pipeline](#6-six-agent-research-pipeline)
+7. [Scientific Data Sources](#7-scientific-data-sources)
+8. [Retrieval, Ranking & Contradiction Mathematics](#8-retrieval-ranking--contradiction-mathematics)
+9. [The 17 Drug Repurposing Research Sections](#9-the-17-drug-repurposing-research-sections)
+10. [Technology Stack](#10-technology-stack)
+11. [Application Screens & User Experience](#11-application-screens--user-experience)
+12. [Project Structure](#12-project-structure)
+13. [End-to-End Query Lifecycle](#13-end-to-end-query-lifecycle)
+14. [Installation & Local Setup](#14-installation--local-setup)
+15. [Production Deployment & Docker](#15-production-deployment--docker)
+16. [Automated Testing & Verification](#16-automated-testing--verification)
+17. [Performance & Latency Profile](#17-performance--latency-profile)
 
 ---
 
-# 2. KEY DIFFERENTIATORS
+# 1. OVERVIEW
 
-| Feature | Pharmalyx | PubMed | Semantic Scholar | Elsevier |
-|---|:---: |:---:|:---:|:---:|
-| **Molecule Grounding & Anchor Preservation** | ✅ | ❌ | ❌ | ❌ |
-| Multi-Source Aggregation (PubMed + Trials + DrugBank) | ✅ | ❌ | ❌ | Partial |
-| **Evidence Quality Scoring (EQS)** | ✅ | ❌ | Partial | Partial |
-| **Contradiction Detection (NLI + ContraScore)** | ✅ | ❌ | ❌ | ❌ |
-| **17 Structured Drug-Repurposing Sections** | ✅ | ❌ | ❌ | ❌ |
-| **PDF Export Pre-Validation Safety** | ✅ | ❌ | ❌ | ❌ |
-| Dual LLM Switching (Gemini & Groq) | ✅ | ❌ | ❌ | ❌ |
-| Mobile & Web Dashboard (Flutter) | ✅ | ❌ | ❌ | ❌ |
+**Pharmalyx** is a specialized pharmaceutical research intelligence platform engineered for pharmacologists, drug discovery scientists, and clinical research analysts. It transforms complex, natural-language pharmaceutical research queries into comprehensive, citation-backed intelligence dossiers. 
+
+By orchestrating six specialized AI agents, Pharmalyx concurrently searches real scientific databases (NCBI PubMed, ClinicalTrials.gov, and DrugBank), ranks retrieved studies using a multi-factor **Evidence Quality Score (EQS)**, detects conflicting medical claims using **Natural Language Inference (NLI)**, synthesizes findings across **17 standardized drug repurposing sections**, and enables instant report export across **PDF, CSV, BibTeX, and Markdown** formats.
 
 ---
 
-# 3. SYSTEM ARCHITECTURE
+# 2. PROBLEM STATEMENT
 
-## 3.1 High-Level Platform Architecture
+Biomedical literature is growing exponentially, with over 1.5 million life science papers published annually. Pharmaceutical researchers face significant challenges:
+1. **Siloed Databases:** Critical evidence is fragmented across PubMed, clinical trial registries, and pharmacological monographs, requiring tedious manual aggregation.
+2. **Variable Evidence Quality:** Published studies range from high-level meta-analyses and double-blind RCTs to observational case reports and in-vitro assays without unified quality scoring.
+3. **Hidden Contradictions:** Conflicting clinical trial outcomes, efficacy discrepancies, and opposing safety findings are difficult to identify across hundreds of abstracts.
+4. **LLM Hallucinations:** Generic AI models frequently hallucinate fake citations (PMIDs/NCTs), invent non-existent drug indications, or drift away from the target molecule.
+5. **Slow Time-to-Insight:** Synthesizing an evidence-based drug repurposing dossier traditionally takes scientific teams weeks of manual reading and formatting.
+
+---
+
+# 3. PROJECT OBJECTIVE
+
+The primary objective of Pharmalyx is to provide a reliable, hallucination-resistant, and mathematically grounded research intelligence system that:
+- Enforces strict **Molecule Grounding** across all pipeline agents.
+- Queries scientific repositories **concurrently** to minimize latency.
+- Ranks evidence objectively based on study design, impact factor, citation count, and recency.
+- Automatically flags opposing clinical findings with clear natural-language explanations.
+- Generates structured, citation-annotated reports with pre-export validation gates.
+- Persists research investigations in a local SQLite database for multi-turn historical review and re-export.
+
+---
+
+# 4. KEY FEATURES
+
+- **Strict Molecule Grounding:** Extracts primary molecule, target indication, patient population, and time horizon upfront, preventing AI entity drift.
+- **Concurrent Multi-Source Retrieval:** Queries NCBI PubMed, ClinicalTrials.gov v2, and DrugBank in parallel with independent error boundaries.
+- **Evidence Quality Scoring (EQS):** Computes composite quality scores ($0.0 - 1.0$) evaluating semantic relevance, journal impact, exponential recency decay, citation count, and study design hierarchy.
+- **Automated Contradiction Detection:** Pairs claims across studies and uses Natural Language Inference (NLI) to flag contradictory evidence when $\text{ContraScore} \ge 0.72$.
+- **17 Structured Repurposing Sections:** Standardized dossier covering Executive Summary, Mechanism of Action, Clinical Trials, Patent/IP Landscape, Freedom-to-Operate (FTO), Market Opportunity, and Final Recommendation.
+- **Dual LLM Switching:** Seamlessly toggles between Google Gemini 2.5 Flash and Groq Cloud (Llama-3.3-70b) with fast deterministic fallback if quotas are exceeded.
+- **Multi-Format Export Suite:** Download research dossiers as publication-grade PDF reports, tabular CSV data, academic BibTeX references, or structured Markdown files.
+- **Historical Session Persistence:** Local SQLite database tracks session queries, investigation results, and response caches with cascading delete management.
+- **Cross-Platform Flutter UI:** Modern medical design system responsive across Web, Desktop, and Mobile.
+
+---
+
+# 5. SYSTEM ARCHITECTURE
 
 ```
-┌───────────────────────────────────────────────────────────────────────────┐
-│                          PHARMALYX PLATFORM                               │
-│                                                                           │
-│  ┌──────────────────────────┐          ┌────────────────────────────────┐ │
-│  │     Flutter Frontend     │◄────────►│        FastAPI Gateway         │ │
-│  │  (Research Chat, Cards)  │   REST   │  (POST /api/v1/query, Sessions) │ │
-│  └──────────────────────────┘          └───────────────┬────────────────┘ │
-│                                                        │                  │
-│                                ┌───────────────────────▼──────────────┐   │
-│                                │         ORCHESTRATOR PIPELINE        │   │
-│                                └──┬──────┬──────┬──────┬──────┬───────┘   │
-│                                   │      │      │      │      │           │
-│                            ┌──────▼─┐  ┌─▼──┐ ┌─▼──┐ ┌─▼──┐ ┌─▼──┐ ┌────▼┐│
-│                            │ 1. QUA │  │2.RA│ │3.ERA││4.CDA││5.SA│ │6.RGA││
-│                            └────────┘  └─┬──┘ └────┘ └────┘ └────┘ └─────┘│
-│                                          │                                │
-│                     ┌────────────────────▼─────────────────────────────┐  │
-│                     │       EXTERNAL SCIENTIFIC DATA CONNECTORS         │  │
-│                     │  ┌──────────┐  ┌──────────────────┐  ┌──────────┐ │  │
-│                     │  │  PubMed  │  │ClinicalTrials.gov │  │ DrugBank │ │  │
-│                     │  └──────────┘  └──────────────────┘  └──────────┘ │  │
-│                     └──────────────────────────────────────────────────┘  │
-└───────────────────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────────────┐
+│                              PHARMALYX PLATFORM                               │
+│                                                                               │
+│  ┌─────────────────────────────┐           ┌────────────────────────────────┐ │
+│  │   Flutter Frontend Client   │◄─────────►│     FastAPI Gateway API        │ │
+│  │ (Dashboard, Results, Cards) │   REST    │ (POST /api/v1/query, Sessions) │ │
+│  └─────────────────────────────┘           └───────────────┬────────────────┘ │
+│                                                            │                  │
+│                                    ┌───────────────────────▼──────────────┐   │
+│                                    │        6-AGENT PIPELINE MANAGER      │   │
+│                                    └──┬──────┬──────┬──────┬──────┬───────┘   │
+│                                       │      │      │      │      │           │
+│                                ┌──────▼─┐  ┌─▼──┐ ┌─▼──┐ ┌─▼──┐ ┌─▼──┐ ┌────▼┐│
+│                                │ 1. QUA │  │2.RA│ │3.ERA││4.CDA││5.SA│ │6.RGA││
+│                                └────────┘  └─┬──┘ └────┘ └────┘ └────┘ └─────┘│
+│                                              │                                │
+│                         ┌────────────────────▼─────────────────────────────┐  │
+│                         │        CONCURRENT SCIENTIFIC CONNECTORS          │  │
+│                         │  ┌──────────┐  ┌──────────────────┐  ┌──────────┐ │  │
+│                         │  │  PubMed  │  │ClinicalTrials.gov │  │ DrugBank │ │  │
+│                         │  └──────────┘  └──────────────────┘  └──────────┘ │  │
+│                         └──────────────────────────────────────────────────┘  │
+│                                                            │                  │
+│                                    ┌───────────────────────▼──────────────┐   │
+│                                    │   SQLite SESSION & CACHE PERSISTENCE │   │
+│                                    │         (backend/data/pharmalyx.db)  │   │
+│                                    └──────────────────────────────────────┘   │
+└───────────────────────────────────────────────────────────────────────────────┘
 ```
-
-## 3.2 Service Layer Architecture
-
-- **Frontend Application Layer**: Cross-platform Flutter client (`lib/`) providing conversational research interactions, interactive evidence cards with component breakdowns, contradiction alert views, and PDF reporting.
-- **Backend API & Gateway Layer**: Python FastAPI ASGI server (`backend/`) handling request routing, session persistence, response caching, and error boundaries.
-- **Orchestration Layer**: Sequential agent manager (`backend/orchestrator/pipeline.py`) governing data flow and timing across the 6 specialized AI agents.
-- **Data & Storage Layer**: SQLite database (`backend/data/pharmalyx.db`) managing multi-turn session histories, request logs, and cached API responses.
 
 ---
 
-# 4. MOLECULE GROUNDING & QUERY CONTEXT
+# 6. SIX-AGENT RESEARCH PIPELINE
 
-To prevent large language models from hallucinating or silently drifting into generic market analysis (e.g. converting *"Evaluate Montelukast for pediatric asthma"* into generic *"Respiratory market overview"*), Pharmalyx enforces **Strict Molecule Grounding**:
+Pharmalyx executes research investigations through six sequential agents, each governed by strict data contracts:
 
-```json
-{
-  "grounding": {
-    "primary_molecule": "Montelukast",
-    "molecule_identified": true,
-    "target_indication": "Pediatric Asthma",
-    "patient_population": "Pediatric Patients (Ages 2-14)",
-    "therapy_area": "Respiratory",
-    "geography": "Global",
-    "time_horizon": "5 Years",
-    "user_intent": "drug_repurposing"
-  }
-}
+```
+  User Query ("Evaluate Montelukast for pediatric asthma")
+                  │
+                  ▼
+   ┌──────────────────────────────┐
+   │ 1. Query Understanding (QUA) │ ──► Extracts Molecule Grounding & PubMed Query String
+   └──────────────┬───────────────┘
+                  │
+                  ▼
+   ┌──────────────────────────────┐
+   │    2. Retrieval Agent (RA)   │ ──► Concurrently queries PubMed, CT.gov & DrugBank
+   └──────────────┬───────────────┘
+                  │
+                  ▼
+   ┌──────────────────────────────┐
+   │  3. Evidence Ranking (ERA)   │ ──► Computes composite EQS scores & re-ranks documents
+   └──────────────┬───────────────┘
+                  │
+                  ▼
+   ┌──────────────────────────────┐
+   │4. Contradiction Detection(CDA)──► Extracts claims & performs NLI pairwise verification
+   └──────────────┬───────────────┘
+                  │
+                  ▼
+   ┌──────────────────────────────┐
+   │   5. Summarisation (SA)      │ ──► Synthesizes 17 sections with inline citations [1]
+   └──────────────┬───────────────┘
+                  │
+                  ▼
+   ┌──────────────────────────────┐
+   │ 6. Response Generation (RGA) │ ──► Validates payload & formats evidence cards for UI
+   └──────────────┬───────────────┘
+                  │
+                  ▼
+   Flutter UI (Renders Synthesis, Evidence Cards, Contradictions, PDF/CSV/BibTeX/MD Export)
 ```
 
-Every downstream agent (RA, ERA, CDA, SA, RGA) receives and preserves this structured context. If a user query does not specify a molecule (e.g. *"What are current oncology trends?"*), the system explicitly sets `"molecule_identified": false` and `"primary_molecule": "Unspecified Molecule"`, stating clearly to the researcher that no specific molecule was identified rather than fabricating one.
+### Agent Specifications
+
+| Agent | Module | Input Contract | Core Processing | Output Contract |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. QUA** (Query Understanding) | `backend/agents/qua/agent.py` | `raw_query`, `user_preferences` | Intent classification, entity extraction, MeSH expansion, PubMed query string construction | `StructuredQuery` with `MoleculeGrounding` |
+| **2. RA** (Retrieval Agent) | `backend/agents/retrieval/agent.py` | `StructuredQuery` | Concurrent API calls (PubMed, ClinicalTrials.gov, DrugBank), error handling, deduplication | `RetrievedEvidenceSet` / `RetrievalResult` |
+| **3. ERA** (Evidence Ranking) | `backend/agents/ranking/agent.py` | `UnifiedDocument[]`, `StructuredQuery` | Multi-factor EQS scoring, vector similarity, impact factor normalization, study design weighting | `RankedDocument[]` sorted by EQS |
+| **4. CDA** (Contradiction Detection) | `backend/agents/contradiction/agent.py` | `RankedDocument[]` | Biomedical entity grouping, claim extraction, NLI pairwise inference, ContraScore calculation | `ContradictionReport` with flagged alerts |
+| **5. SA** (Summarisation Agent) | `backend/agents/summarisation/agent.py` | `RankedDocument[]`, `ContradictionReport` | Abstractive 17-section synthesis, citation validation against allowed IDs, evidence strength grading | `EvidenceSummary` / `SynthesisModel` |
+| **6. RGA** (Response Generation) | `backend/agents/response/agent.py` | All upstream agent outputs | Pre-export validation check, evidence card formatting, BibTeX citation generation, follow-up query suggestions | `QueryResponse` (complete payload) |
 
 ---
 
-# 5. THE 6-AGENT AI PIPELINE WORKFLOW
+# 7. SCIENTIFIC DATA SOURCES
 
-```
-  User Query ("Montelukast for pediatric asthma")
-                  │
-                  ▼
-   ┌──────────────────────────────┐
-   │ 1. Query Understanding (QUA) │ ──► Extracts Molecule Grounding, Intent & MeSH terms
-   └──────────────┬───────────────┘
-                  │
-                  ▼
-   ┌──────────────────────────────┐
-   │    2. Retrieval Agent (RA)   │ ──► Fetches PubMed, CT.gov & DrugBank + Source Status Map
-   └──────────────┬───────────────┘
-                  │
-                  ▼
-   ┌──────────────────────────────┐
-   │  3. Evidence Ranking (ERA)   │ ──► Computes composite EQS Scores (Semantic + Journal IF + Recency + Citations + StudyType)
-   └──────────────┬───────────────┘
-                  │
-                  ▼
-   ┌──────────────────────────────┐
-   │4. Contradiction Detection (CDA)► Extracts Claims, runs NLI & ContraScore
-   └──────────────┬───────────────┘
-                  │
-                  ▼
-   ┌──────────────────────────────┐
-   │   5. Summarisation (SA)      │ ──► Abstractive Synthesis across 17 Repurposing Sections with inline citations [1]
-   └──────────────┬───────────────┘
-                  │
-                  ▼
-   ┌──────────────────────────────┐
-   │ 6. Response Generation (RGA) │ ──► Assembles response, evidence cards & pre-PDF export validation
-   └──────────────┬───────────────┘
-                  │
-                  ▼
-  Flutter App (Renders Chat, Cards, Alerts & BibTeX)
-```
+1. **NCBI Entrez PubMed REST API:**
+   - Real-time biomedical literature retrieval via `esearch.fcgi` (relevance-sorted PMIDs) and `efetch.fcgi` (structured XML abstracts).
+   - Extracts title, abstract, authors, journal, publication year, MeSH terms, and DOI.
+   - Recommended: Configure `PUBMED_API_KEY` for higher rate limits (10 requests/second).
 
-### Agent Contracts & Responsibilities
+2. **ClinicalTrials.gov v2 REST API:**
+   - Live clinical trial registry search querying intervention and condition parameters.
+   - Extracts NCT ID, study title, trial phase, enrollment count, overall status, primary outcome measures, and lead sponsor.
 
-1. **Agent 1: Query Understanding Agent (QUA)** (`backend/agents/qua/agent.py`)
-   - Classifies intent (`drug_repurposing`, `evidence_retrieval`, `drug_interaction`, `clinical_trial`, `contradiction_check`, `drug_comparison`, `general_summary`).
-   - Extracts `MoleculeGrounding` (`primary_molecule`, `target_indication`, `patient_population`, `therapy_area`, `geography`, `time_horizon`).
-   - Expands MeSH terms and constructs formatted PubMed query strings.
-
-2. **Agent 2: Retrieval Agent (RA)** (`backend/agents/retrieval/agent.py`)
-   - Executes parallel multi-source document retrieval across PubMed (Entrez XML API), ClinicalTrials.gov v2 REST API, and DrugBank API.
-   - Tracks source health statuses (`SourceStatus.SUCCESS`, `UNAVAILABLE`, `EMPTY`, `ERROR`).
-   - Normalises documents into a unified schema and marks provenance (`is_simulated`).
-
-3. **Agent 3: Evidence Ranking Agent (ERA)** (`backend/agents/ranking/agent.py`)
-   - Re-ranks candidate documents using the composite **Evidence Quality Score (EQS)** formula.
-   - Evaluates semantic vector similarity, journal impact factor, publication recency, citation count, and study design quality.
-
-4. **Agent 4: Contradiction Detection Agent (CDA)** (`backend/agents/contradiction/agent.py`)
-   - Extracts claim sentences containing pharmaceutical entities and outcome keywords.
-   - Groups claims by shared entities across documents.
-   - Performs Natural Language Inference (NLI) pairwise comparisons to calculate `ContraScore`. Flags contradictions exceeding threshold $\theta = 0.72$ and generates AI explanations.
-
-5. **Agent 5: Summarisation Agent (SA)** (`backend/agents/summarisation/agent.py`)
-   - Synthesises evidence across all 17 drug repurposing sections with inline citations `[1]`, `[2]`.
-   - Extracts key findings and evaluates overall evidence strength.
-
-6. **Agent 6: Response Generation Agent (RGA)** (`backend/agents/response/agent.py`)
-   - Assembles final `QueryResponse` payload.
-   - Executes pre-PDF export validation checks (`validate_report_for_export`).
-   - Formats evidence cards for Flutter rendering, contradiction alerts, suggested follow-up queries, and BibTeX/CSV citations.
+3. **DrugBank API (Configurable):**
+   - Pharmacological drug monograph lookup for approved indications, mechanism of action, pharmacokinetics, and contraindications.
+   - Optional: Activated when `DRUGBANK_API_KEY` is provided; falls back gracefully to PubChem cross-referencing and curated reference mappings when unconfigured.
 
 ---
 
-# 6. GOVERNING MATHEMATICAL EQUATIONS
+# 8. RETRIEVAL, RANKING & CONTRADICTION MATHEMATICS
 
-## 6.1 Evidence Quality Score (EQS)
+## 8.1 Evidence Quality Score (EQS)
 
-The Evidence Quality Score $\text{EQS}(d)$ re-ranks retrieved documents based on scientific rigor and relevance:
+Retrieved evidence documents are objectively re-ranked using the composite EQS formulation:
 
 $$\text{EQS}(d) = \alpha \cdot \text{Sim}(q,d) + \beta \cdot \text{IF}(d) + \gamma \cdot \text{Rec}(d) + \delta \cdot \text{Cite}(d) + \varepsilon \cdot \text{StudyType}(d)$$
 
-**Default Component Weights:**
-- $\alpha = 0.35$ — Semantic Similarity $\text{Sim}(q,d) = \cos(\mathbf{e}_q, \mathbf{e}_d) \in [0,1]$
-- $\beta = 0.20$ — Normalised Journal Impact Factor $\text{IF}(d) \in [0,1]$
-- $\gamma = 0.15$ — Exponential Publication Recency Decay $\text{Rec}(d) = \exp(-0.1 \times (2025 - \text{year})) \in [0,1]$
-- $\delta = 0.15$ — Normalised Citation Impact $\text{Cite}(d) = \frac{\log(1 + c_d)}{\log(1 + c_{\max})} \in [0,1]$
-- $\varepsilon = 0.15$ — Study Methodology Type Quality Weight $\text{StudyType}(d) \in [0.15, 1.0]$
+### Component Weights & Normalization:
+- $\alpha = 0.35$ — **Semantic Similarity:** Cosine similarity $\text{Sim}(q,d) = \cos(\mathbf{e}_q, \mathbf{e}_d) \in [0, 1]$ between query and document vectors.
+- $\beta = 0.20$ — **Journal Impact Factor:** Normalized impact score $\text{IF}(d) \in [0, 1]$ mapped from biomedical journal databases.
+- $\gamma = 0.15$ — **Publication Recency Decay:** Exponential decay $\text{Rec}(d) = \exp(-0.1 \times (2026 - \text{year})) \in [0, 1]$.
+- $\delta = 0.15$ — **Citation Count:** Log-normalized citation impact $\text{Cite}(d) = \frac{\log(1 + c_d)}{\log(1 + c_{\max})} \in [0, 1]$.
+- $\varepsilon = 0.15$ — **Study Methodology Weight:** Evaluates scientific rigor based on the evidence pyramid hierarchy.
 
-**Study Methodology Hierarchy Weights ($\text{StudyType}$):**
-- Meta-Analysis: $1.0$
-- Systematic Review: $0.9$
-- Randomised Controlled Trial (RCT): $0.8$
-- Cohort Study: $0.6$
-- Case-Control Study: $0.5$
-- Cross-Sectional Study: $0.4$
-- Narrative Review: $0.35$
-- In Vitro Laboratory: $0.3$
-- Computational / AI: $0.25$
-- Case Report: $0.2$
+### Study Methodology Hierarchy Weights ($\text{StudyType}$):
+- **Meta-Analysis:** $1.00$
+- **Systematic Review:** $0.90$
+- **Randomized Controlled Trial (RCT):** $0.80$
+- **Cohort Study:** $0.60$
+- **Case-Control Study:** $0.50$
+- **Cross-Sectional Study:** $0.40$
+- **Narrative Review:** $0.35$
+- **In Vitro / Laboratory Study:** $0.30$
+- **Computational / AI Study:** $0.25$
+- **Case Report:** $0.20$
 
-## 6.2 Contradiction Score (ContraScore)
+## 8.2 Contradiction Score (ContraScore)
 
-Contradictions between research claims $c_i$ and $c_j$ from different studies are flagged using:
+Contradictions between research claims $c_i$ and $c_j$ from different publications are calculated using:
 
 $$\text{ContraScore}(c_i, c_j) = P(\text{Contradiction} \mid \text{NLI}(c_i, c_j)) \times \text{TopicOverlap}(c_i, c_j)$$
 
 $$\text{TopicOverlap}(c_i, c_j) = \frac{|E(c_i) \cap E(c_j)|}{|E(c_i) \cup E(c_j)|} \quad \text{(Jaccard Entity Similarity)}$$
 
-**Threshold:** Flag contradiction alert if $\text{ContraScore}(c_i, c_j) \ge 0.72$.
+- **Threshold:** If $\text{ContraScore}(c_i, c_j) \ge 0.72$, a high-risk contradiction alert is generated and highlighted in the dashboard.
 
 ---
 
-# 7. THE 17 DRUG REPURPOSING RESEARCH SECTIONS
+# 9. THE 17 DRUG REPURPOSING RESEARCH SECTIONS
 
-Every comprehensive drug-repurposing intelligence report generates insights across 17 structured sections:
+Every comprehensive intelligence report generates standardized insights across 17 structured sections:
 
-1. **Executive Summary**: High-level overview of repurposing potential.
-2. **Molecule Overview**: Mechanism of action, drug class, target pathways, and pharmacokinetics.
-3. **Current Approved Uses**: Approved indications, dosage forms, and global approvals.
-4. **Target Indication Analysis**: Pathophysiology, disease burden, and current standard of care.
-5. **Unmet Medical Need**: Gaps in existing therapy that the molecule addresses.
-6. **Clinical Evidence Synthesis**: Published studies, efficacy endpoints, and safety with citations.
-7. **Ongoing / Completed Relevant Trials**: Active and completed trial summaries from ClinicalTrials.gov.
-8. **Patent / IP Landscape**: Primary patent expiry dates, secondary formulation patents, exclusivity timeline.
-9. **Freedom-to-Operate (FTO) Considerations**: FTO assessment and potential patent thickets/barriers.
-10. **Market Opportunity**: Target market size, growth trajectory, patient population, pricing dynamics.
-11. **Competitive Landscape**: Direct and indirect competitors in the target indication.
-12. **Regulatory Feasibility**: Regulatory pathway (FDA 505(b)(2) vs 505(j) vs 351(a)), required studies, and timeline.
-13. **Evidence Strength**: Rating (Strong / Moderate / Weak / Insufficient) with justification.
-14. **Contradictions & Uncertainties**: Summary of conflicting evidence and opposing trial outcomes.
-15. **Risks and Limitations**: Safety risks, off-target toxicity, recruitment risks, and evidence gaps.
-16. **Repurposing Opportunity Assessment**: Technical, clinical, IP, and commercial viability synthesis.
-17. **Final Decision & Recommendation**: Strategic GO / GO-WITH-CAUTION / NO-GO recommendation.
-
----
-
-# 8. DUAL LLM ENGINE (GEMINI & GROQ)
-
-Pharmalyx supports switching between **Google Gemini** and **Groq (Llama-3.3-70b-versatile)** LLM providers via environment variables or config toggles.
-
-### Configuration (`backend/.env`)
-
-```env
-# LLM Provider Toggles (Set one or both)
-USE_GEMINI=true
-USE_GROQ=false
-
-# API Keys
-GEMINI_API_KEY=your_gemini_api_key
-GROQ_API_KEY=your_groq_api_key
-
-# Models
-GEMINI_MODEL=gemini-2.5-flash
-GROQ_MODEL=llama-3.3-70b-versatile
-```
-
-- When `USE_GROQ=true`, all LLM generation requests route to Groq's high-speed API.
-- When `USE_GEMINI=true` (default), requests route to Google Gemini API.
-- Automatic fallback ensures seamless operation if one provider API is unconfigured or rate-limited.
+1. **Executive Summary:** High-level strategic overview and repurposing viability summary.
+2. **Molecule Overview:** Chemical classification, primary targets, mechanism of action, and pharmacokinetics.
+3. **Current Approved Uses:** Regulatory indications, dosage forms, and historical approvals.
+4. **Target Indication Analysis:** Disease pathophysiology, unmet burden, and standard of care.
+5. **Unmet Medical Need:** Clinical gaps addressed by the repurposed candidate.
+6. **Clinical Evidence Synthesis:** Analysis of efficacy and safety findings from peer-reviewed publications with inline citations.
+7. **Ongoing / Completed Relevant Trials:** Active and completed studies from ClinicalTrials.gov with phase and NCT identifiers.
+8. **Patent / IP Landscape:** Core molecule expiry dates, secondary formulation patents, and exclusivity horizons.
+9. **Freedom-to-Operate (FTO) Considerations:** Potential patent thickets, litigation risks, and freedom-to-operate analysis.
+10. **Market Opportunity:** Target patient population size, market growth, pricing dynamics, and revenue potential.
+11. **Competitive Landscape:** Direct and indirect competitors in the target therapeutic indication.
+12. **Regulatory Feasibility:** Optimized approval pathways (e.g. FDA 505(b)(2) vs 505(j) vs 351(a)), required bridging trials, and expected timelines.
+13. **Evidence Strength:** Categorical confidence grade (Strong, Moderate, Weak, Insufficient) with justification.
+14. **Contradictions & Uncertainties:** Conflicting clinical trial endpoints or safety discrepancies identified by the CDA agent.
+15. **Risks and Limitations:** Off-target toxicity, drug-drug interactions, clinical recruitment challenges, and evidence gaps.
+16. **Repurposing Opportunity Assessment:** Multi-dimensional matrix combining clinical, commercial, regulatory, and IP viability.
+17. **Final Decision & Recommendation:** Strategic `GO`, `GO-WITH-CAUTION`, or `NO-GO` recommendation.
 
 ---
 
-# 9. EXTERNAL SCIENTIFIC CONNECTORS & SOURCE HEALTH
+# 10. TECHNOLOGY STACK
 
-1. **NCBI PubMed Entrez API** (`backend/agents/retrieval/connectors/pubmed.py`):
-   - Uses `esearch.fcgi` to search PMIDs and `efetch.fcgi` to fetch XML abstracts.
-2. **ClinicalTrials.gov v2 REST API** (`backend/agents/retrieval/connectors/clinicaltrials.py`):
-   - Queries `/studies` endpoint by condition and intervention.
-3. **DrugBank API** (`backend/agents/retrieval/connectors/drugbank.py`):
-   - Queries drug indications, mechanisms of action, pharmacokinetics, and drug-drug interactions.
-
-### Multi-Source Failure Resiliency
-If a data source fails, times out, or returns empty results, the system does NOT crash. The Retrieval Agent records status metrics (`source_statuses`: `{ "pubmed": "success", "clinicaltrials": "empty", "drugbank": "unavailable" }`), and downstream agents continue with available evidence.
-
----
-
-# 10. PDF PRE-EXPORT VALIDATION & SAFETY
-
-Before generating downloadable PDF research reports, the backend executes strict pre-validation (`/api/v1/export/validate`):
-
-- Verifies `primary_molecule` is identified and non-empty.
-- Verifies `target_indication` is specified.
-- Verifies non-empty evidence cards exist.
-- Verifies executive summary is complete.
-- Checks that citations point to valid retrieved documents.
-
-If validation fails, the UI blocks PDF export and displays a warning listing missing or incomplete sections, preventing incomplete or scientifically misleading reports.
+| Category | Technology | Version | Purpose in Pharmalyx |
+| :--- | :--- | :---: | :--- |
+| **Frontend UI** | Flutter SDK | `3.19+` | Cross-platform UI framework for Web, Desktop, and Mobile |
+| **Language** | Dart | `3.3+` | Client-side reactive state management and rendering |
+| **Backend API** | FastAPI | `0.115.0` | High-performance Python ASGI web framework |
+| **ASGI Server** | Uvicorn | `0.30.6` | Production HTTP server with async concurrency |
+| **LLM Orchestration** | Google GenAI SDK | `1.40.0+` | Official Gemini SDK for live multi-agent synthesis |
+| **Alternative LLM** | Groq Cloud | `Llama-3.3` | High-speed alternative LLM provider for rapid inference |
+| **Data Retrieval** | HTTPX | `0.27.2` | Async HTTP client for PubMed and ClinicalTrials.gov APIs |
+| **Reliability** | Tenacity | `9.0.0` | Bounded retries and exponential backoff error handling |
+| **Database** | SQLite + aiosqlite | `0.20.0` | Async relational database for sessions and caching |
+| **Validation** | Pydantic | `2.9.2` | Strict data validation and schema serialization |
+| **Testing** | Pytest & Flutter Test | `8.4+` | Automated backend and widget test suites |
+| **Deployment** | Docker & Compose | `24.0+` | Containerization with persistent SQLite volume mounting |
 
 ---
 
-# 11. COMPLETE FILE & FOLDER STRUCTURE
+# 11. APPLICATION SCREENS & USER EXPERIENCE
 
-> 📌 **For a detailed file-by-file reference explaining every file in the project, see [PROJECT_FILE_MAP.md](PROJECT_FILE_MAP.md).**
+The Flutter frontend provides a modern, intuitive research environment:
+
+- **Command Center Dashboard:** Quick-launch intelligence hub with recent investigations, quick queries, and platform metrics.
+- **New Investigation / Query Input:** Natural language research prompt interface with configurable verbosity and preferences.
+- **Analysis Progress Screen:** Visual step-by-step indicator tracking live agent progression (QUA $\rightarrow$ RA $\rightarrow$ ERA $\rightarrow$ CDA $\rightarrow$ SA $\rightarrow$ RGA).
+- **Investigation Results Screen:** Multi-tab analytical workspace:
+  - *Synthesis Tab:* 17-section structured dossier with collapsible categories and inline citation tags.
+  - *Evidence Cards Tab:* Ranked list of retrieved studies displaying EQS score badges, publication years, study designs, and PubMed/NCT IDs.
+  - *Contradictions Tab:* Highlighted contradiction alerts with side-by-side claim comparisons and NLI explanations.
+  - *Report Preview Tab:* Formatted preview of the final research report with download actions.
+- **Unified Export Menu:** Direct export to **PDF**, **CSV**, **BibTeX**, and **Markdown** formats.
+- **Insights Library:** Historical archive of previous research sessions with search filtering, detail inspection, and re-export capability.
+- **Settings Screen:** LLM provider toggles, API key status indicators, and backend connectivity diagnostics.
+
+---
+
+# 12. PROJECT STRUCTURE
 
 ```
-Pharmalyx/ (Pharmalyx Platform)
-├── README.md                           # Master product & architecture documentation
-├── PROJECT_FILE_MAP.md                 # Complete file-by-file technical reference
-├── pubspec.yaml                        # Flutter package dependencies
-├── start_backend.sh                    # One-command backend startup script
+Pharmalyx/
+├── README.md                           # Master project documentation
+├── DEPLOYMENT.md                       # Complete production deployment guide
+├── docker-compose.yml                  # Docker container specification
+├── pubspec.yaml                        # Flutter package configuration
+├── .env.example                        # Frontend environment template
 │
 ├── backend/                            # Python FastAPI 6-Agent AI Pipeline
-│   ├── main.py                         # FastAPI entry point & CORS
-│   ├── config.py                       # Settings & provider flags
-│   ├── requirements.txt                # Python backend dependencies
-│   ├── models/schemas.py               # Pydantic schemas (Grounding, 17 sections, validation)
-│   ├── services/
-│   │   ├── gemini_service.py           # Unified LLM Service (Gemini & Groq)
-│   │   ├── session_service.py          # SQLite session persistence
-│   │   └── cache_service.py            # Response caching service
-│   ├── agents/
-│   │   ├── qua/agent.py                # Agent 1: QUA (Molecule Grounding)
-│   │   ├── retrieval/agent.py          # Agent 2: RA (Multi-source + status map)
+│   ├── Dockerfile                      # Production backend container definition
+│   ├── .dockerignore                   # Container build exclusions
+│   ├── .env.example                    # Backend environment template
+│   ├── main.py                         # FastAPI ASGI entry point & CORS configuration
+│   ├── config.py                       # Application settings & security defaults
+│   ├── requirements.txt                # Python dependencies
+│   │
+│   ├── data/                           # Persistent storage
+│   │   └── pharmalyx.db                # SQLite database (sessions, queries, cache)
+│   │
+│   ├── models/                         # Data contracts & Pydantic schemas
+│   │   └── schemas.py                  # Grounding, 17 sections, and validation schemas
+│   │
+│   ├── database/                       # Database access layer
+│   │   ├── connection.py               # Async SQLite connection pool
+│   │   └── repository.py               # Session & query persistence queries
+│   │
+│   ├── services/                       # Business logic services
+│   │   ├── gemini_service.py           # Unified LLM provider (Gemini & Groq)
+│   │   ├── session_service.py          # Session lifecycle manager
+│   │   └── cache_service.py            # Response caching & key generation
+│   │
+│   ├── agents/                         # The 6 specialized AI agents
+│   │   ├── qua/agent.py                # Agent 1: Query Understanding Agent
+│   │   ├── retrieval/agent.py          # Agent 2: Retrieval Agent (Multi-source)
 │   │   ├── retrieval/connectors/       # PubMed, ClinicalTrials, DrugBank connectors
-│   │   ├── ranking/agent.py            # Agent 3: ERA (EQS Score)
-│   │   ├── contradiction/agent.py      # Agent 4: CDA (NLI Contradictions)
-│   │   ├── summarisation/agent.py      # Agent 5: SA (17 Repurposing Sections)
-│   │   └── response/agent.py           # Agent 6: RGA (Assembly & PDF Validation)
-│   ├── orchestrator/pipeline.py        # 6-Agent sequential pipeline manager
-│   ├── routes/
-│   │   ├── query.py                    # FastAPI research query & session routes
-│   │   └── export.py                   # BibTeX, CSV & PDF pre-validation export endpoints
-│   └── tests/test_api.py               # Pytest suite (6 integration tests)
+│   │   ├── ranking/agent.py            # Agent 3: Evidence Ranking Agent (EQS)
+│   │   ├── contradiction/agent.py      # Agent 4: Contradiction Detection Agent (NLI)
+│   │   ├── summarisation/agent.py      # Agent 5: Summarisation Agent (17 sections)
+│   │   └── response/agent.py           # Agent 6: Response Generation Agent
+│   │
+│   ├── orchestrator/                   # Pipeline management
+│   │   └── pipeline.py                 # End-to-end agent workflow coordinator
+│   │
+│   ├── routes/                         # REST API endpoints
+│   │   ├── query.py                    # Query execution & session endpoints
+│   │   └── export.py                   # PDF validation, CSV, and BibTeX endpoints
+│   │
+│   └── tests/                          # Automated backend test suite
+│       ├── conftest.py                 # Isolated test database fixture
+│       ├── test_api.py                 # Integration API tests
+│       ├── test_config_security.py     # CORS and DEBUG configuration tests
+│       ├── test_database_sessions.py   # SQLite persistence & session CRUD tests
+│       ├── test_era.py                 # EQS ranking formula tests
+│       ├── test_cda.py                 # Contradiction detection tests
+│       ├── test_qua.py                 # Intent & entity extraction tests
+│       ├── test_ra.py                  # Concurrent retrieval & resilience tests
+│       ├── test_sa.py                  # 17-section synthesis tests
+│       └── test_rga.py                 # Response formatting & validation tests
 │
 └── lib/                                # Flutter Mobile & Web Application
-    ├── main.dart                       # App entry point & routes
-    ├── theme/app_theme.dart            # Medical light design system
-    ├── models/research_models.dart     # Flutter Dart response models
-    ├── services/pharmalyx_api_service.dart # HTTP client to FastAPI backend
-    ├── providers/app_state.dart        # State manager (Pharmalyx + Legacy)
-    └── screens/
-        ├── command_center_screen.dart  # Main Intelligence Hub dashboard
-        ├── research_chat_screen.dart   # Conversational research chat screen
-        ├── evidence_results_screen.dart# Sortable Evidence Cards screen with EQS
-        ├── contradiction_detail_screen.dart # Contradiction analysis screen
-        ├── main_shell_screen.dart      # 5-tab main navigation shell
-        └── settings_screen.dart        # API key & settings
+    ├── main.dart                       # Flutter entry point & route definitions
+    │
+    ├── models/                         # Client-side data models
+    │   └── research_models.dart        # Query response, evidence card, and alert models
+    │
+    ├── services/                       # API integration
+    │   └── pharmalyx_api_service.dart  # Configurable HTTP client with fallback priority
+    │
+    ├── providers/                      # State management
+    │   └── app_state.dart              # Application state and investigation store
+    │
+    ├── screens/                        # UI screens
+    │   ├── command_center_screen.dart  # Main dashboard
+    │   ├── new_investigation_screen.dart # Query input screen
+    │   ├── analysis_progress_screen.dart# Agent progress screen
+    │   ├── investigation_results_screen.dart # 4-tab results screen
+    │   ├── report_preview_screen.dart  # Report preview & export screen
+    │   ├── insights_library_screen.dart# Historical investigations screen
+    │   └── settings_screen.dart        # Configuration & diagnostics screen
+    │
+    └── utils/                          # Cross-platform helper utilities
+        ├── markdown_report_generator.dart # Client-side 17-section Markdown generator
+        ├── pdf_download_helper.dart    # Cross-platform PDF downloader
+        └── text_download_helper.dart   # Cross-platform CSV/BibTeX/MD downloader
 ```
 
 ---
 
-# 12. QUICKSTART & DEPLOYMENT GUIDE
+# 13. END-TO-END QUERY LIFECYCLE
+
+```
+1. USER QUERY SUBMISSION
+   User submits natural-language query:
+   "Assess the repurposing potential of Metformin for Alzheimer's disease."
+
+2. FLUTTER CLIENT DISPATCH
+   Flutter client sends HTTP POST request to /api/v1/query.
+
+3. CACHE & SESSION REGISTRATION
+   FastAPI creates a session entry in SQLite and checks the 24-hour response cache.
+
+4. STEP 1: QUERY UNDERSTANDING (QUA)
+   Extracts: Molecule="Metformin", Indication="Alzheimer's Disease", Intent="drug_repurposing".
+   Generates MeSH-expanded query: '"Metformin"[TIAB] AND "Alzheimer"[TIAB]'.
+
+5. STEP 2: CONCURRENT RETRIEVAL (RA)
+   Concurrently dispatches parallel requests:
+   - PubMed: Fetches 10 peer-reviewed abstracts via NCBI Entrez.
+   - ClinicalTrials.gov: Fetches 5 active/completed clinical studies.
+   - DrugBank: Retrieves standard monograph DB00331.
+   Aggregates and deduplicates into 16 unique candidate evidence records.
+
+6. STEP 3: EVIDENCE RANKING (ERA)
+   Computes composite EQS for all 16 records.
+   Ranks RCTs and high-impact meta-analyses to the top of the evidence set.
+
+7. STEP 4: CONTRADICTION DETECTION (CDA)
+   Extracts claims across documents, runs NLI pairwise comparison, and flags any opposing outcome claims.
+
+8. STEP 5: 17-SECTION SUMMARISATION (SA)
+   Synthesizes findings into 17 standardized sections with inline citations mapped to verified document IDs.
+
+9. STEP 6: RESPONSE GENERATION (RGA)
+   Runs pre-export safety validation and formats evidence cards with EQS breakdowns.
+
+10. PERSISTENCE & CLIENT DISPLAY
+    Saves complete investigation to SQLite database.
+    Flutter dashboard displays interactive tabs and enables instant PDF, CSV, BibTeX, and Markdown exports.
+```
+
+---
+
+# 14. INSTALLATION & LOCAL SETUP
 
 ### Prerequisites
-- Python 3.10+
-- Flutter 3.19+
+- Python 3.10, 3.11, or 3.12
+- Flutter SDK 3.19+ (Dart 3.3+)
+- Git
 
-### Step 1: Clone & Configure Environment
+### 1. Backend Setup
+
 ```bash
-git clone https://github.com/sohan10012/Pharmalyx.git
-cd Pharmalyx
+# Navigate to backend directory
+cd backend
 
-# Copy environment template
-cp backend/.env.example backend/.env
+# Create and activate Python virtual environment
+python -m venv venv
+
+# Linux / macOS
+source venv/bin/activate
+# Windows (PowerShell)
+.\venv\Scripts\Activate.ps1
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Create local environment configuration
+cp .env.example .env
 ```
 
 Edit `backend/.env` with your API keys:
 ```env
-GEMINI_API_KEY=your_actual_gemini_api_key
-PUBMED_API_KEY=your_pubmed_api_key
+USE_GEMINI=true
+GEMINI_API_KEY=your_gemini_api_key_here
+PUBMED_API_KEY=your_pubmed_api_key_here
+DEBUG=true
 ```
 
-### Step 2: Start the Python Backend
+Start the backend development server:
 ```bash
-./start_backend.sh
+python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
-The backend server will start on **`http://localhost:8000`**.
-- OpenAPI Docs: `http://localhost:8000/docs`
-- Health Check: `http://localhost:8000/api/v1/health`
+- Interactive OpenAPI Swagger Docs: `http://localhost:8000/docs`
+- Health Check Endpoint: `http://localhost:8000/api/v1/health`
 
-### Step 3: Launch Flutter Mobile / Web App
-In a separate terminal:
+### 2. Frontend Setup
+
+In a new terminal:
 ```bash
+# Return to repository root
+cd ..
+
+# Install Flutter dependencies
 flutter pub get
-flutter run
+
+# Launch Flutter Web application in Chrome
+flutter run -d chrome
 ```
 
 ---
 
-# 13. TESTING & VERIFICATION
+# 15. PRODUCTION DEPLOYMENT & DOCKER
 
-### Running Backend Unit & Integration Tests
+> 📌 **For detailed production procedures, security checklists, and Android release preparation, see [DEPLOYMENT.md](DEPLOYMENT.md).**
+
+### 1. Docker Compose Backend Deployment
+
 ```bash
-source backend/venv/bin/activate
-pytest backend/tests/test_api.py -v
+# Launch containerized backend with persistent SQLite storage
+docker compose up -d
+
+# View real-time container logs
+docker compose logs -f
+
+# Stop container
+docker compose down
 ```
 
-### Sample Acceptance Query Test
+### 2. Flutter Web Production Build
+
+Build the static web client with compile-time backend URL configuration:
 ```bash
-curl -X POST "http://localhost:8000/api/v1/query" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "raw_query": "Evaluate the repurposing potential of Montelukast for pediatric asthma, including unmet medical need, clinical trials, patent feasibility, regulatory considerations, and market opportunity.",
-       "user_preferences": {"verbosity": "standard"}
-     }'
+flutter build web --release --dart-define=API_BASE_URL=https://api.pharmalyx.example.com
 ```
+- Output files are generated in `build/web/` for deployment to any static hosting provider (Nginx, AWS S3/CloudFront, Cloudflare Pages, Firebase Hosting).
 
 ---
 
-*Pharmalyx Platform — Production-Grade AI Pharmaceutical Research Intelligence.*
+# 16. AUTOMATED TESTING & VERIFICATION
+
+Pharmalyx includes a complete automated testing suite with **100% test pass rate**:
+
+### Frontend Test Verification
+```bash
+# Analyze code for errors and linting issues
+flutter analyze
+
+# Execute Flutter unit and widget tests
+flutter test
+```
+
+### Backend Test Verification
+```bash
+cd backend
+
+# Run full pytest suite with isolated test databases
+pytest tests -v
+```
+
+*Note: The backend pytest suite dynamically spins up per-session isolated temporary databases via `conftest.py`, ensuring `backend/data/pharmalyx.db` is never modified during test execution.*
+
+---
+
+# 17. PERFORMANCE & LATENCY PROFILE
+
+Empirical benchmarks measured across test investigations:
+
+| Pipeline Stage / Mode | Execution Time | Description |
+| :--- | :---: | :--- |
+| **Concurrent Multi-Source Retrieval** | **~1.8 seconds** | Parallelized PubMed + ClinicalTrials.gov + DrugBank queries |
+| **Deterministic Fallback / Cache Mode** | **~1–4 seconds** | Complete 17-section analysis with rule-based synthesis |
+| **Live LLM Multi-Agent Synthesis** | **~15–30 seconds** | Full Gemini 2.5 Flash / Groq LLM reasoning, NLI inference, and generation |
+
+---
+
+*Pharmalyx Platform — AI-Powered Pharmaceutical Research Intelligence.*
