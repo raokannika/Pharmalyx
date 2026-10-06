@@ -41,10 +41,13 @@ class CommandCenterScreen extends StatelessWidget {
           gradient: AppTheme.backgroundGradient,
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12), // Standard padding
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               // Welcome Message
               Text(
                 'Good afternoon, ${Provider.of<AppState>(context).userName}',
@@ -289,8 +292,10 @@ class CommandCenterScreen extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
+    ),
+  ),
+);
+}
 
   Widget _buildChip(String label, Color color) {
     return Container(

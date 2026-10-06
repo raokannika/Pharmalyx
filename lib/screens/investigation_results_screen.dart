@@ -120,36 +120,41 @@ class InvestigationResultsScreen extends StatelessWidget {
     final summary = resp.evidenceSummary;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildSectionHeader("1. Executive Summary"),
-          _buildInfoCard(context, summary.executive_summary.isNotEmpty ? summary.executive_summary : (resp.mainSummary.isNotEmpty ? resp.mainSummary : "Executive summary not provided.")),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionHeader("1. Executive Summary"),
+              _buildInfoCard(context, summary.executive_summary.isNotEmpty ? summary.executive_summary : (resp.mainSummary.isNotEmpty ? resp.mainSummary : "Executive summary not provided.")),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("2. Molecule Overview"),
-          _buildInfoCard(context, summary.molecule_overview.isNotEmpty ? summary.molecule_overview : "Molecule details available for ${resp.primaryMolecule}."),
+              const SizedBox(height: 24),
+              _buildSectionHeader("2. Molecule Overview"),
+              _buildInfoCard(context, summary.molecule_overview.isNotEmpty ? summary.molecule_overview : "Molecule details available for ${resp.primaryMolecule}."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("3. Current Approved Uses"),
-          _buildInfoCard(context, summary.current_approved_uses.isNotEmpty ? summary.current_approved_uses : "Approved indication data aggregated for ${resp.primaryMolecule}."),
+              const SizedBox(height: 24),
+              _buildSectionHeader("3. Current Approved Uses"),
+              _buildInfoCard(context, summary.current_approved_uses.isNotEmpty ? summary.current_approved_uses : "Approved indication data aggregated for ${resp.primaryMolecule}."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("4. Target Indication Analysis"),
-          _buildInfoCard(context, summary.target_indication_analysis.isNotEmpty ? summary.target_indication_analysis : "Indication analysis for ${resp.targetIndication}."),
+              const SizedBox(height: 24),
+              _buildSectionHeader("4. Target Indication Analysis"),
+              _buildInfoCard(context, summary.target_indication_analysis.isNotEmpty ? summary.target_indication_analysis : "Indication analysis for ${resp.targetIndication}."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("5. Unmet Medical Need"),
-          _buildInfoCard(context, summary.unmet_medical_need.isNotEmpty ? summary.unmet_medical_need : "Unmet medical need evaluation for ${resp.targetIndication}."),
+              const SizedBox(height: 24),
+              _buildSectionHeader("5. Unmet Medical Need"),
+              _buildInfoCard(context, summary.unmet_medical_need.isNotEmpty ? summary.unmet_medical_need : "Unmet medical need evaluation for ${resp.targetIndication}."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("6. Repurposing Opportunity Assessment"),
-          _buildInfoCard(context, summary.repurposing_opportunity_assessment.isNotEmpty ? summary.repurposing_opportunity_assessment : "Opportunity assessment completed."),
+              const SizedBox(height: 24),
+              _buildSectionHeader("6. Repurposing Opportunity Assessment"),
+              _buildInfoCard(context, summary.repurposing_opportunity_assessment.isNotEmpty ? summary.repurposing_opportunity_assessment : "Opportunity assessment completed."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("7. Final Decision & Recommendation"),
-          _buildInfoCard(context, summary.final_decision_recommendation.isNotEmpty ? summary.final_decision_recommendation : "GO WITH CAUTION"),
-        ],
+              const SizedBox(height: 24),
+              _buildSectionHeader("7. Final Decision & Recommendation"),
+              _buildInfoCard(context, summary.final_decision_recommendation.isNotEmpty ? summary.final_decision_recommendation : "GO WITH CAUTION"),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -158,33 +163,38 @@ class InvestigationResultsScreen extends StatelessWidget {
     final summary = resp.evidenceSummary;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildSectionHeader("8. Clinical Evidence Synthesis"),
-          _buildInfoCard(context, summary.clinical_evidence_synthesis.isNotEmpty ? summary.clinical_evidence_synthesis : "Synthesised from ${resp.evidenceCards.length} sources."),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionHeader("8. Clinical Evidence Synthesis"),
+              _buildInfoCard(context, summary.clinical_evidence_synthesis.isNotEmpty ? summary.clinical_evidence_synthesis : "Synthesised from ${resp.evidenceCards.length} sources."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("9. Ongoing & Completed Trials"),
-          _buildInfoCard(context, summary.ongoing_completed_trials.isNotEmpty ? summary.ongoing_completed_trials : "Clinical trial data aggregated."),
+              const SizedBox(height: 24),
+              _buildSectionHeader("9. Ongoing & Completed Trials"),
+              _buildInfoCard(context, summary.ongoing_completed_trials.isNotEmpty ? summary.ongoing_completed_trials : "Clinical trial data aggregated."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("10. Evidence Strength & Rationale"),
-          _buildInfoCard(context, summary.evidence_strength_rationale.isNotEmpty ? summary.evidence_strength_rationale : (summary.evidence_strength.isNotEmpty ? summary.evidence_strength : "Rating: ${resp.evidenceStrength}")),
+              const SizedBox(height: 24),
+              _buildSectionHeader("10. Evidence Strength & Rationale"),
+              _buildInfoCard(context, summary.evidence_strength_rationale.isNotEmpty ? summary.evidence_strength_rationale : (summary.evidence_strength.isNotEmpty ? summary.evidence_strength : "Rating: ${resp.evidenceStrength}")),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("11. Risks & Limitations"),
-          _buildInfoCard(context, summary.risks_limitations.isNotEmpty ? summary.risks_limitations : "Study limitations and safety risks evaluated."),
+              const SizedBox(height: 24),
+              _buildSectionHeader("11. Risks & Limitations"),
+              _buildInfoCard(context, summary.risks_limitations.isNotEmpty ? summary.risks_limitations : "Study limitations and safety risks evaluated."),
 
-          if (resp.keyFindings.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            _buildSectionHeader("Key Findings (${resp.keyFindings.length})"),
-            ...resp.keyFindings.map((kf) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _buildInfoCard(context, "${kf.finding}\nCitation: ${kf.citation}"),
-                )),
-          ],
-        ],
+              if (resp.keyFindings.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                _buildSectionHeader("Key Findings (${resp.keyFindings.length})"),
+                ...resp.keyFindings.map((kf) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _buildInfoCard(context, "${kf.finding}\nCitation: ${kf.citation}"),
+                    )),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -200,41 +210,46 @@ class InvestigationResultsScreen extends StatelessWidget {
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildSectionHeader("12. Contradictions & Uncertainties"),
-          _buildInfoCard(context, summary.contradictions_uncertainties.isNotEmpty ? summary.contradictions_uncertainties : (alerts.isEmpty ? "No major clinical contradictions detected." : "Contradictions identified between clinical claims.")),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionHeader("12. Contradictions & Uncertainties"),
+              _buildInfoCard(context, summary.contradictions_uncertainties.isNotEmpty ? summary.contradictions_uncertainties : (alerts.isEmpty ? "No major clinical contradictions detected." : "Contradictions identified between clinical claims.")),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("Detected Contradictions (${alerts.length})"),
-          if (alerts.isEmpty)
-            _buildEmptyState("No contradictions detected.")
-          else
-            ...alerts.map((a) => Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.amber[50],
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.amber[300]!),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${a.headline} (ContraScore: ${a.contraScore.toStringAsFixed(3)})', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.amber[900])),
-                        const SizedBox(height: 8),
-                        Text('Claim 1: "${a.claim1Excerpt}" (${a.claim1Source})', style: GoogleFonts.outfit(fontSize: 12)),
-                        const SizedBox(height: 4),
-                        Text('Claim 2: "${a.claim2Excerpt}" (${a.claim2Source})', style: GoogleFonts.outfit(fontSize: 12)),
-                        const SizedBox(height: 8),
-                        Text('Explanation: ${a.explanation}', style: GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w500)),
-                      ],
-                    ),
-                  ),
-                )),
-        ],
+              const SizedBox(height: 24),
+              _buildSectionHeader("Detected Contradictions (${alerts.length})"),
+              if (alerts.isEmpty)
+                _buildEmptyState("No contradictions detected.")
+              else
+                ...alerts.map((a) => Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.amber[50],
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.amber[300]!),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${a.headline} (ContraScore: ${a.contraScore.toStringAsFixed(3)})', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.amber[900])),
+                            const SizedBox(height: 8),
+                            Text('Claim 1: "${a.claim1Excerpt}" (${a.claim1Source})', style: GoogleFonts.outfit(fontSize: 12)),
+                            const SizedBox(height: 4),
+                            Text('Claim 2: "${a.claim2Excerpt}" (${a.claim2Source})', style: GoogleFonts.outfit(fontSize: 12)),
+                            const SizedBox(height: 8),
+                            Text('Explanation: ${a.explanation}', style: GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ),
+                    )),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -243,16 +258,21 @@ class InvestigationResultsScreen extends StatelessWidget {
     final summary = resp.evidenceSummary;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildSectionHeader("13. Patent & IP Landscape"),
-          _buildInfoCard(context, summary.patent_ip_landscape.isNotEmpty ? summary.patent_ip_landscape : "IP analysis completed for ${resp.primaryMolecule}."),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionHeader("13. Patent & IP Landscape"),
+              _buildInfoCard(context, summary.patent_ip_landscape.isNotEmpty ? summary.patent_ip_landscape : "IP analysis completed for ${resp.primaryMolecule}."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("14. Freedom-To-Operate (FTO) Considerations"),
-          _buildInfoCard(context, summary.fto_considerations.isNotEmpty ? summary.fto_considerations : "FTO considerations evaluated."),
-        ],
+              const SizedBox(height: 24),
+              _buildSectionHeader("14. Freedom-To-Operate (FTO) Considerations"),
+              _buildInfoCard(context, summary.fto_considerations.isNotEmpty ? summary.fto_considerations : "FTO considerations evaluated."),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -261,63 +281,78 @@ class InvestigationResultsScreen extends StatelessWidget {
     final summary = resp.evidenceSummary;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildSectionHeader("15. Market Opportunity"),
-          _buildInfoCard(context, summary.market_opportunity.isNotEmpty ? summary.market_opportunity : "Market analysis for ${resp.targetIndication}."),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionHeader("15. Market Opportunity"),
+              _buildInfoCard(context, summary.market_opportunity.isNotEmpty ? summary.market_opportunity : "Market analysis for ${resp.targetIndication}."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("16. Competitive Landscape"),
-          _buildInfoCard(context, summary.competitive_landscape.isNotEmpty ? summary.competitive_landscape : "Competitive landscape mapped."),
+              const SizedBox(height: 24),
+              _buildSectionHeader("16. Competitive Landscape"),
+              _buildInfoCard(context, summary.competitive_landscape.isNotEmpty ? summary.competitive_landscape : "Competitive landscape mapped."),
 
-          const SizedBox(height: 24),
-          _buildSectionHeader("17. Regulatory Feasibility"),
-          _buildInfoCard(context, summary.regulatory_feasibility.isNotEmpty ? summary.regulatory_feasibility : "Regulatory pathway evaluated."),
-        ],
+              const SizedBox(height: 24),
+              _buildSectionHeader("17. Regulatory Feasibility"),
+              _buildInfoCard(context, summary.regulatory_feasibility.isNotEmpty ? summary.regulatory_feasibility : "Regulatory pathway evaluated."),
+            ],
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildEvidenceCardsTab(BuildContext context, PharmalyxQueryResponse resp) {
-    return ListView.builder(
-      padding: const EdgeInsets.all(24),
-      itemCount: resp.evidenceCards.length,
-      itemBuilder: (context, index) {
-        final card = resp.evidenceCards[index];
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.black.withOpacity(0.05)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(card.title, style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 14)),
-              const SizedBox(height: 4),
-              Text('${card.authorsShort} (${card.year}) • EQS ${card.eqsScore.toStringAsFixed(3)}', style: GoogleFonts.outfit(fontSize: 12, color: AppTheme.primary)),
-            ],
-          ),
-        );
-      },
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1200),
+        child: ListView.builder(
+          padding: const EdgeInsets.all(24),
+          itemCount: resp.evidenceCards.length,
+          itemBuilder: (context, index) {
+            final card = resp.evidenceCards[index];
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.black.withOpacity(0.05)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(card.title, style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 14)),
+                  const SizedBox(height: 4),
+                  Text('${card.authorsShort} (${card.year}) • EQS ${card.eqsScore.toStringAsFixed(3)}', style: GoogleFonts.outfit(fontSize: 12, color: AppTheme.primary)),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 
   Widget _buildCitationsTab(BuildContext context, PharmalyxQueryResponse resp) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.grey[900],
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          resp.bibtex.isNotEmpty ? resp.bibtex : "% No BibTeX citations available",
-          style: GoogleFonts.firaCode(fontSize: 12, color: Colors.greenAccent),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.grey[900],
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              resp.bibtex.isNotEmpty ? resp.bibtex : "% No BibTeX citations available",
+              style: GoogleFonts.firaCode(fontSize: 12, color: Colors.greenAccent),
+            ),
+          ),
         ),
       ),
     );

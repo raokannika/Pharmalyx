@@ -19,6 +19,7 @@ class PharmalyxApiService {
     required String rawQuery,
     String? sessionId,
     List<Map<String, String>>? conversationHistory,
+    Map<String, dynamic>? userPreferences,
     String verbosity = 'standard',
   }) async {
     final url = Uri.parse('$baseUrl/api/v1/query');
@@ -28,7 +29,7 @@ class PharmalyxApiService {
       if (sessionId != null && sessionId.trim().isNotEmpty)
         'session_id': sessionId.trim(),
       'conversation_history': conversationHistory ?? [],
-      'user_preferences': {
+      'user_preferences': userPreferences ?? {
         'verbosity': verbosity,
         'temporal_preference': 'recent',
         'study_type_preference': ['all'],

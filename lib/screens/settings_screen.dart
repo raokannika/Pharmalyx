@@ -5,23 +5,8 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../providers/app_state.dart';
 import '../theme/app_theme.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
-
-  @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends State<SettingsScreen> {
-  // Local state for UI toggles
-  bool _emailNotifications = true;
-  bool _pushNotifications = true;
-  bool _dailyDigest = false;
-  
-  bool _sourceFDA = true;
-  bool _sourceEMA = true;
-  bool _sourcePubMed = true;
-  bool _sourceClinicalTrials = false;
 
   @override
   Widget build(BuildContext context) {
@@ -34,66 +19,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
         centerTitle: true,
         iconTheme: const IconThemeData(color: AppTheme.textPrimary),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          children: [
-            // Profile Header
-            _buildProfileCard(),
-            const SizedBox(height: 32),
+      body: Consumer<AppState>(
+        builder: (context, state, _) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(24.0),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: Column(
+                  children: [
+                    // Profile Header
+                    _buildProfileCard(context, state),
+                    const SizedBox(height: 32),
 
-            // Section: Preferences
-            _buildSectionHeader("NOTIFICATIONS"),
-            const SizedBox(height: 16),
-            _buildSettingContainer([
-              _buildSwitchTile("Email Alerts", "Receive updates via email", _emailNotifications, (v) => setState(() => _emailNotifications = v)),
-              _buildDivider(),
-              _buildSwitchTile("Push Notifications", "Real-time mobile alerts", _pushNotifications, (v) => setState(() => _pushNotifications = v)),
-              _buildDivider(),
-              _buildSwitchTile("Daily Digest", "Summary every morning", _dailyDigest, (v) => setState(() => _dailyDigest = v)),
-            ]),
+                    // Section: Preferences
+                    _buildSectionHeader("NOTIFICATIONS"),
+                    const SizedBox(height: 16),
+                    _buildSettingContainer([
+                      _buildSwitchTile("Email Alerts", "Receive updates via email", state.emailNotifications, (v) => state.setEmailNotifications(v)),
+                      _buildDivider(),
+                      _buildSwitchTile("Push Notifications", "Real-time mobile alerts", state.pushNotifications, (v) => state.setPushNotifications(v)),
+                      _buildDivider(),
+                      _buildSwitchTile("Daily Digest", "Summary every morning", state.dailyDigest, (v) => state.setDailyDigest(v)),
+                    ]),
 
-            const SizedBox(height: 32),
+                    const SizedBox(height: 32),
 
-            // Section: Intelligence Sources
-            _buildSectionHeader("DATA SOURCES"),
-            const SizedBox(height: 16),
-            _buildSettingContainer([
-              _buildSwitchTile("FDA Databases", "Drug approvals & recalls", _sourceFDA, (v) => setState(() => _sourceFDA = v)),
-              _buildDivider(),
-              _buildSwitchTile("EMA Regulatory", "European Medicines Agency", _sourceEMA, (v) => setState(() => _sourceEMA = v)),
-              _buildDivider(),
-              _buildSwitchTile("PubMed Central", "Biomedical literature", _sourcePubMed, (v) => setState(() => _sourcePubMed = v)),
-              _buildDivider(),
-              _buildSwitchTile("ClinicalTrials.gov", "Active study registries", _sourceClinicalTrials, (v) => setState(() => _sourceClinicalTrials = v)),
-            ]),
+                    // Section: Intelligence Sources
+                    _buildSectionHeader("DATA SOURCES"),
+                    const SizedBox(height: 16),
+                    _buildSettingContainer([
+                      _buildSwitchTile("FDA Databases", "Drug approvals & recalls", state.sourceFDA, (v) => state.setSourceFDA(v)),
+                      _buildDivider(),
+                      _buildSwitchTile("EMA Regulatory", "European Medicines Agency", state.sourceEMA, (v) => state.setSourceEMA(v)),
+                      _buildDivider(),
+                      _buildSwitchTile("PubMed Central", "Biomedical literature", state.sourcePubMed, (v) => state.setSourcePubMed(v)),
+                      _buildDivider(),
+                      _buildSwitchTile("ClinicalTrials.gov", "Active study registries", state.sourceClinicalTrials, (v) => state.setSourceClinicalTrials(v)),
+                    ]),
 
-            const SizedBox(height: 32),
-             
-             // Section: Account
-            _buildSectionHeader("SYSTEM"),
-            const SizedBox(height: 16),
-            _buildSettingContainer([
-              _buildActionTile("Change Password", FontAwesomeIcons.lock),
-              _buildDivider(),
-              _buildActionTile("Privacy Policy", FontAwesomeIcons.shieldHalved),
-              _buildDivider(),
-               _buildActionTile("Log Out", FontAwesomeIcons.rightFromBracket, isDestructive: true),
-            ]),
-            
-            const SizedBox(height: 48),
-            Text(
-              "Pharmalyx v1.0.2 (Build 45)",
-              style: GoogleFonts.outfit(color: AppTheme.textSecondary, fontSize: 12),
+                    const SizedBox(height: 32),
+
+                    // Section: Account
+                    _buildSectionHeader("SYSTEM"),
+                    const SizedBox(height: 16),
+                    _buildSettingContainer([
+                      _buildActionTile("Change Password", FontAwesomeIcons.lock),
+                      _buildDivider(),
+                      _buildActionTile("Privacy Policy", FontAwesomeIcons.shieldHalved),
+                      _buildDivider(),
+                      _buildActionTile("Log Out", FontAwesomeIcons.rightFromBracket, isDestructive: true),
+                    ]),
+
+                    const SizedBox(height: 48),
+                    Text(
+                      "Pharmalyx v1.0.2 (Build 45)",
+                      style: GoogleFonts.outfit(color: AppTheme.textSecondary, fontSize: 12),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                ),
+              ),
             ),
-             const SizedBox(height: 24),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildProfileCard() {
+  Widget _buildProfileCard(BuildContext context, AppState state) {
+    final initials = state.userName.trim().isNotEmpty
+        ? state.userName.trim().split(' ').map((e) => e.isNotEmpty ? e[0] : '').take(2).join().toUpperCase()
+        : "TC";
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -109,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             radius: 32,
             backgroundColor: AppTheme.primary.withOpacity(0.1),
             child: Text(
-              "TC",
+              initials.isNotEmpty ? initials : "TC",
               style: GoogleFonts.outfit(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.primary),
             ),
           ),
@@ -119,7 +117,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  Provider.of<AppState>(context).userName,
+                  state.userName,
                   style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                 ),
                 Text(
@@ -143,7 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.only(left: 8.0),
       child: Row(
         children: [
-           Text(
+          Text(
             title,
             style: GoogleFonts.outfit(
               fontSize: 12, 
@@ -160,14 +158,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildSettingContainer(List<Widget> children) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
-           BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 2)),
+          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 2)),
         ],
         border: Border.all(color: Colors.black.withOpacity(0.03)),
       ),
-      child: Column(children: children),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: children),
+      ),
     );
   }
 

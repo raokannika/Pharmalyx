@@ -63,6 +63,20 @@ class AppState with ChangeNotifier {
     },
   ];
 
+  // User Preferences State
+  String _verbosity = 'standard';
+  String _temporalPreference = 'recent';
+  List<String> _studyTypePreference = ['all'];
+
+  bool _emailNotifications = true;
+  bool _pushNotifications = true;
+  bool _dailyDigest = false;
+
+  bool _sourceFDA = true;
+  bool _sourceEMA = true;
+  bool _sourcePubMed = true;
+  bool _sourceClinicalTrials = true;
+
   // Getters
   String get apiKey => _apiKey;
   String get modelId => _modelId;
@@ -77,6 +91,26 @@ class AppState with ChangeNotifier {
   Map<String, dynamic> get agentResults => Map.unmodifiable(_agentResults);
   List<Map<String, String>> get liveFeedItems => List.unmodifiable(_liveFeedItems);
   List<AgentConfig> get agents => Agents.allAgents;
+
+  // Preferences getters
+  String get verbosity => _verbosity;
+  String get temporalPreference => _temporalPreference;
+  List<String> get studyTypePreference => List.unmodifiable(_studyTypePreference);
+
+  bool get emailNotifications => _emailNotifications;
+  bool get pushNotifications => _pushNotifications;
+  bool get dailyDigest => _dailyDigest;
+
+  bool get sourceFDA => _sourceFDA;
+  bool get sourceEMA => _sourceEMA;
+  bool get sourcePubMed => _sourcePubMed;
+  bool get sourceClinicalTrials => _sourceClinicalTrials;
+
+  Map<String, dynamic> get userPreferencesPayload => {
+    'verbosity': _verbosity,
+    'temporal_preference': _temporalPreference,
+    'study_type_preference': _studyTypePreference,
+  };
 
   // Pharmalyx getters
   bool get isResearching => _isResearching;
@@ -102,6 +136,56 @@ class AppState with ChangeNotifier {
 
   void setModelId(String id) {
     _modelId = id;
+    notifyListeners();
+  }
+
+  void setVerbosity(String val) {
+    _verbosity = val;
+    notifyListeners();
+  }
+
+  void setTemporalPreference(String val) {
+    _temporalPreference = val;
+    notifyListeners();
+  }
+
+  void setStudyTypePreference(List<String> val) {
+    _studyTypePreference = val;
+    notifyListeners();
+  }
+
+  void setEmailNotifications(bool val) {
+    _emailNotifications = val;
+    notifyListeners();
+  }
+
+  void setPushNotifications(bool val) {
+    _pushNotifications = val;
+    notifyListeners();
+  }
+
+  void setDailyDigest(bool val) {
+    _dailyDigest = val;
+    notifyListeners();
+  }
+
+  void setSourceFDA(bool val) {
+    _sourceFDA = val;
+    notifyListeners();
+  }
+
+  void setSourceEMA(bool val) {
+    _sourceEMA = val;
+    notifyListeners();
+  }
+
+  void setSourcePubMed(bool val) {
+    _sourcePubMed = val;
+    notifyListeners();
+  }
+
+  void setSourceClinicalTrials(bool val) {
+    _sourceClinicalTrials = val;
     notifyListeners();
   }
 
@@ -257,6 +341,7 @@ class AppState with ChangeNotifier {
         rawQuery: rawQuery,
         sessionId: _currentSessionId.isNotEmpty ? _currentSessionId : null,
         conversationHistory: historyPayload,
+        userPreferences: userPreferencesPayload,
       );
 
       _latestResearchResponse = response;
