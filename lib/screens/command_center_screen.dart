@@ -115,7 +115,7 @@ class CommandCenterScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(24),
                     boxShadow: [
                       BoxShadow(
-                        color: AppTheme.primary.withOpacity(0.3),
+                        color: AppTheme.primary.withValues(alpha: 0.3),
                         blurRadius: 25,
                         spreadRadius: -2,
                         offset: const Offset(0, 8),
@@ -144,7 +144,7 @@ class CommandCenterScreen extends StatelessWidget {
                         '6-agent pipeline • PubMed • ClinicalTrials • DrugBank • EQS Ranking',
                         style: GoogleFonts.outfit(
                           fontSize: 12,
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -205,7 +205,7 @@ class CommandCenterScreen extends StatelessWidget {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [
-                            BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0,4)),
+                            BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0,4)),
                           ]
                         ),
                         child: Row(
@@ -213,7 +213,7 @@ class CommandCenterScreen extends StatelessWidget {
                              Container(
                                padding: const EdgeInsets.all(10),
                                decoration: BoxDecoration(
-                                 color: color.withOpacity(0.1),
+                                 color: color.withValues(alpha: 0.1),
                                  borderRadius: BorderRadius.circular(10),
                                ),
                                child: FaIcon(icon, size: 16, color: color),
@@ -301,7 +301,7 @@ class CommandCenterScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(label, style: GoogleFonts.outfit(fontSize: 12, color: color, fontWeight: FontWeight.w600)),
@@ -316,7 +316,7 @@ class CommandCenterScreen extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
-           BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0,4)),
+           BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0,4)),
         ]
       ),
       child: Column(
@@ -346,7 +346,7 @@ class CommandCenterScreen extends StatelessWidget {
              subtitle,
              style: GoogleFonts.outfit(
                fontSize: 11,
-               color: AppTheme.textPrimary.withOpacity(0.7),
+               color: AppTheme.textPrimary.withValues(alpha: 0.7),
              ),
            ),
         ],
@@ -362,7 +362,7 @@ class CommandCenterScreen extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
-           BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0,4)),
+           BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0,4)),
         ]
       ),
       child: Column(
@@ -371,7 +371,7 @@ class CommandCenterScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppTheme.primary.withOpacity(0.1),
+              color: AppTheme.primary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
             ),
             child: const FaIcon(FontAwesomeIcons.fileLines, size: 14, color: AppTheme.primary),

@@ -13,6 +13,8 @@ import '../providers/app_state.dart';
 import '../theme/app_theme.dart';
 import '../models/research_models.dart';
 import '../utils/pdf_download_helper.dart';
+import '../utils/text_download_helper.dart';
+import '../utils/markdown_report_generator.dart';
 
 class ReportPreviewScreen extends StatelessWidget {
   const ReportPreviewScreen({super.key});
@@ -25,6 +27,11 @@ class ReportPreviewScreen extends StatelessWidget {
         title: Text('Executive Research Report', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 18)),
         actions: [
           IconButton(
+            icon: const FaIcon(FontAwesomeIcons.fileLines, size: 18),
+            tooltip: 'Download Markdown Report',
+            onPressed: () => _downloadMarkdown(context),
+          ),
+          IconButton(
             icon: const FaIcon(FontAwesomeIcons.filePdf, size: 18),
             tooltip: 'Export Validated PDF',
             onPressed: () => _generatePdf(context),
@@ -34,7 +41,8 @@ class ReportPreviewScreen extends StatelessWidget {
       ),
       body: Consumer<AppState>(
         builder: (context, state, _) {
-          final resp = state.latestResearchResponse;
+          final passedResp = ModalRoute.of(context)?.settings.arguments as PharmalyxQueryResponse?;
+          final resp = passedResp ?? state.latestResearchResponse;
 
           if (resp == null) {
             // Check legacy report_generator
@@ -252,19 +260,41 @@ class ReportPreviewScreen extends StatelessWidget {
 
           const SizedBox(height: 28),
 
-          // Download PDF Button
-          ElevatedButton.icon(
-            onPressed: () => _generatePdf(context),
-            icon: const FaIcon(FontAwesomeIcons.filePdf, size: 16),
-            label: Text(
-              resp.isValidForPdf ? "Download Full PDF Report" : "PDF Export Blocked (Validation Required)",
-              style: GoogleFonts.outfit(fontSize: 14, fontWeight: FontWeight.bold),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: resp.isValidForPdf ? AppTheme.primary : Colors.grey,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-            ),
+          // Action Buttons: PDF and Markdown
+          Wrap(
+            spacing: 16,
+            runSpacing: 12,
+            alignment: WrapAlignment.center,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () => _generatePdf(context),
+                icon: const FaIcon(FontAwesomeIcons.filePdf, size: 16),
+                label: Text(
+                  resp.isValidForPdf ? "Download Full PDF Report" : "PDF Export Blocked (Validation Required)",
+                  style: GoogleFonts.outfit(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: resp.isValidForPdf ? AppTheme.primary : Colors.grey,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _downloadMarkdown(context),
+                icon: const FaIcon(FontAwesomeIcons.fileLines, size: 16),
+                label: Text(
+                  "Download Markdown Report",
+                  style: GoogleFonts.outfit(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.primary,
+                  side: const BorderSide(color: AppTheme.primary),
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 40),
         ],
@@ -288,8 +318,9 @@ class ReportPreviewScreen extends StatelessWidget {
   }
 
   Future<void> _generatePdf(BuildContext context) async {
+    final passedResp = ModalRoute.of(context)?.settings.arguments as PharmalyxQueryResponse?;
     final state = Provider.of<AppState>(context, listen: false);
-    final resp = state.latestResearchResponse;
+    final resp = passedResp ?? state.latestResearchResponse;
 
     if (resp == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No research response available to export')));
@@ -393,6 +424,42 @@ class ReportPreviewScreen extends StatelessWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error generating PDF: $e')));
+      }
+    }
+  }
+
+  Future<void> _downloadMarkdown(BuildContext context) async {
+    final passedResp = ModalRoute.of(context)?.settings.arguments as PharmalyxQueryResponse?;
+    final state = Provider.of<AppState>(context, listen: false);
+    final resp = passedResp ?? state.latestResearchResponse;
+
+    if (resp == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No research response available to export')),
+      );
+      return;
+    }
+
+    try {
+      final markdownContent = MarkdownReportGenerator.generate(resp);
+      final filename = 'pharmalyx_report_${DateTime.now().millisecondsSinceEpoch}.md';
+
+      await downloadTextFile(
+        content: markdownContent,
+        filename: filename,
+        mimeType: 'text/markdown;charset=utf-8',
+      );
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Markdown report downloaded successfully ($filename).')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to export Markdown: $e'), backgroundColor: Colors.red[800]),
+        );
       }
     }
   }

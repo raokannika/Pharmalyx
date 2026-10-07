@@ -24,8 +24,15 @@ class SessionService:
     """Manages research sessions and investigation persistence with SQLite."""
 
     def __init__(self, db_path: Optional[str] = None):
-        self._db_path = get_db_path(db_path)
-        self._repo = ResearchRepository(self._db_path)
+        self._custom_db_path = db_path
+
+    @property
+    def _db_path(self) -> str:
+        return get_db_path(self._custom_db_path)
+
+    @property
+    def _repo(self) -> ResearchRepository:
+        return ResearchRepository(self._db_path)
 
     async def init_db(self) -> None:
         """Create tables if they do not exist."""

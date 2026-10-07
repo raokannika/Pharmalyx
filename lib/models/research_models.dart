@@ -117,6 +117,67 @@ class PharmalyxEvidenceCard {
       contradictionBadge: map['contradiction_badge']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'doc_id': docId,
+      'title': title,
+      'authors_short': authorsShort,
+      'journal': journal,
+      'year': year,
+      'pmid': pmid,
+      'doi': doi,
+      'url': url,
+      'abstract_excerpt': abstractExcerpt,
+      'study_type': studyType,
+      'eqs_score': eqsScore,
+      'source': source,
+      'has_contradiction': hasContradiction,
+      'contradiction_badge': contradictionBadge,
+    };
+  }
+
+  /// Formats a concise standard reference citation string from available fields.
+  String toFormattedCitation() {
+    final parts = <String>[];
+
+    if (authorsShort.trim().isNotEmpty) {
+      final a = authorsShort.trim();
+      parts.add(a.endsWith('.') ? a : '$a.');
+    }
+
+    if (year > 0) {
+      parts.add('($year).');
+    }
+
+    if (title.trim().isNotEmpty) {
+      final t = title.trim();
+      parts.add(t.endsWith('.') ? t : '$t.');
+    }
+
+    if (journal.trim().isNotEmpty) {
+      final j = journal.trim();
+      parts.add(j.endsWith('.') ? j : '$j.');
+    }
+
+    if (pmid != null && pmid!.trim().isNotEmpty) {
+      final p = pmid!.trim();
+      parts.add(p.toUpperCase().startsWith('PMID') ? p : 'PMID: $p');
+    } else if (doi != null && doi!.trim().isNotEmpty) {
+      final d = doi!.trim();
+      parts.add(d.toLowerCase().startsWith('doi:') ? d : 'doi: $d');
+    } else if (url.trim().isNotEmpty) {
+      parts.add(url.trim());
+    } else if (docId.trim().isNotEmpty) {
+      parts.add(docId.trim());
+    }
+
+    if (parts.isEmpty) {
+      return title.trim().isNotEmpty ? title.trim() : 'Unspecified Reference';
+    }
+
+    return parts.join(' ');
+  }
 }
 
 class PharmalyxContradictionAlert {
@@ -466,5 +527,55 @@ class PharmalyxQueryResponse {
       validationWarnings: (json['validation_warnings'] as List? ?? []).map((w) => w.toString()).toList(),
       bibtex: json['bibtex']?.toString() ?? '',
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'primary_molecule': primaryMolecule,
+      'target_indication': targetIndication,
+      'molecule_identified': moleculeIdentified,
+      'response_text': responseText,
+      'intent_label': intentLabel,
+      'entity_labels': entityLabels,
+      'evidence_cards': evidenceCards.map((c) => c.toJson()).toList(),
+      'contradiction_alerts': contradictionAlerts.map((a) => {
+        'alert_id': a.alertId,
+        'severity': a.severity,
+        'entity': a.entity,
+        'headline': a.headline,
+        'claim_1_excerpt': a.claim1Excerpt,
+        'claim_1_source': a.claim1Source,
+        'claim_2_excerpt': a.claim2Excerpt,
+        'claim_2_source': a.claim2Source,
+        'contra_score': a.contraScore,
+        'explanation': a.explanation,
+      }).toList(),
+      'follow_up_suggestions': followUpSuggestions,
+      'evidence_strength': evidenceStrength,
+      'evidence_strength_rationale': evidenceStrengthRationale,
+      'main_summary': mainSummary,
+      'key_findings': keyFindings.map((k) => {
+        'finding': k.finding,
+        'citation': k.citation,
+        'pmid': k.pmid,
+        'evidence_level': k.evidenceLevel,
+      }).toList(),
+      'study_populations': studyPopulations,
+      'methodological_limitations': methodologicalLimitations,
+      'recommended_readings': recommendedReadings.map((r) => {
+        'title': r.title,
+        'citation': r.citation,
+        'pmid': r.pmid,
+        'justification': r.justification,
+      }).toList(),
+      'source_statuses': sourceStatuses,
+      'total_sources_retrieved': totalSourcesRetrieved,
+      'sources_analysed': sourcesAnalysed,
+      'processing_time_ms': processingTimeMs,
+      'session_id': sessionId,
+      'is_valid_for_pdf': isValidForPdf,
+      'validation_warnings': validationWarnings,
+      'bibtex': bibtex,
+    };
   }
 }

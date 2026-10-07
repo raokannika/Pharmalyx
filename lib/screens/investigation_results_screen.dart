@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../providers/app_state.dart';
 import '../theme/app_theme.dart';
 import '../models/research_models.dart';
+import '../services/pharmalyx_api_service.dart';
+import '../utils/text_download_helper.dart';
+import '../utils/markdown_report_generator.dart';
 
 class InvestigationResultsScreen extends StatelessWidget {
   final Map<String, dynamic>? results;
@@ -46,7 +50,7 @@ class InvestigationResultsScreen extends StatelessWidget {
                 indicatorColor: AppTheme.primary,
                 labelColor: AppTheme.primary,
                 unselectedLabelColor: AppTheme.textSecondary,
-                dividerColor: Colors.black.withOpacity(0.05),
+                dividerColor: Colors.black.withValues(alpha: 0.05),
                 tabs: const [
                   Tab(text: 'Executive'),
                   Tab(text: 'Clinical Evidence'),
@@ -58,6 +62,83 @@ class InvestigationResultsScreen extends StatelessWidget {
                 ],
               ),
               actions: [
+                if (resp != null)
+                  PopupMenuButton<String>(
+                    icon: const FaIcon(FontAwesomeIcons.fileArrowDown, size: 18),
+                    tooltip: 'Export Options',
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'pdf':
+                          Navigator.pushNamed(context, '/report_preview', arguments: resp);
+                          break;
+                        case 'markdown':
+                          _downloadMarkdown(context, resp);
+                          break;
+                        case 'csv':
+                          _exportCsv(context, resp);
+                          break;
+                        case 'bibtex_download':
+                          _downloadBibtex(context, resp);
+                          break;
+                        case 'bibtex_copy':
+                          _copyBibtex(context, resp);
+                          break;
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'pdf',
+                        child: Row(
+                          children: [
+                            const FaIcon(FontAwesomeIcons.filePdf, size: 15, color: Colors.redAccent),
+                            const SizedBox(width: 12),
+                            Text('Executive PDF Report', style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'markdown',
+                        child: Row(
+                          children: [
+                            const FaIcon(FontAwesomeIcons.fileLines, size: 15, color: Colors.blueAccent),
+                            const SizedBox(width: 12),
+                            Text('Markdown Report (.md)', style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'csv',
+                        child: Row(
+                          children: [
+                            const FaIcon(FontAwesomeIcons.fileCsv, size: 15, color: Colors.green),
+                            const SizedBox(width: 12),
+                            Text('Evidence Table (.csv)', style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuDivider(),
+                      PopupMenuItem(
+                        value: 'bibtex_download',
+                        child: Row(
+                          children: [
+                            const FaIcon(FontAwesomeIcons.download, size: 15, color: Colors.purple),
+                            const SizedBox(width: 12),
+                            Text('Download BibTeX (.bib)', style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'bibtex_copy',
+                        child: Row(
+                          children: [
+                            const FaIcon(FontAwesomeIcons.copy, size: 15, color: Colors.indigo),
+                            const SizedBox(width: 12),
+                            Text('Copy BibTeX to Clipboard', style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 IconButton(
                   icon: const FaIcon(FontAwesomeIcons.circleInfo),
                   tooltip: 'Pipeline Info',
@@ -90,7 +171,7 @@ class InvestigationResultsScreen extends StatelessWidget {
                     ],
                   ),
             floatingActionButton: FloatingActionButton.extended(
-              onPressed: () => Navigator.pushNamed(context, '/report_preview'),
+              onPressed: () => Navigator.pushNamed(context, '/report_preview', arguments: resp),
               backgroundColor: AppTheme.primary,
               icon: const FaIcon(FontAwesomeIcons.filePdf, size: 18, color: Colors.white),
               label: Text('Executive PDF', style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: Colors.white)),
@@ -308,29 +389,77 @@ class InvestigationResultsScreen extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1200),
-        child: ListView.builder(
-          padding: const EdgeInsets.all(24),
-          itemCount: resp.evidenceCards.length,
-          itemBuilder: (context, index) {
-            final card = resp.evidenceCards[index];
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.black.withOpacity(0.05)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(card.title, style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 14)),
-                  const SizedBox(height: 4),
-                  Text('${card.authorsShort} (${card.year}) • EQS ${card.eqsScore.toStringAsFixed(3)}', style: GoogleFonts.outfit(fontSize: 12, color: AppTheme.primary)),
+                  Text(
+                    'Ranked Evidence Sources (${resp.evidenceCards.length})',
+                    style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textPrimary),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () => _exportCsv(context, resp),
+                    icon: const FaIcon(FontAwesomeIcons.fileCsv, size: 14),
+                    label: Text('Export CSV', style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 13)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
                 ],
               ),
-            );
-          },
+            ),
+            Expanded(
+              child: resp.evidenceCards.isEmpty
+                  ? _buildEmptyState("No evidence cards available.")
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      itemCount: resp.evidenceCards.length,
+                      itemBuilder: (context, index) {
+                        final card = resp.evidenceCards[index];
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(card.title, style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 14)),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${card.authorsShort.isNotEmpty ? "${card.authorsShort} " : ""}${card.year > 0 ? "(${card.year}) • " : ""}EQS ${card.eqsScore.toStringAsFixed(3)} • ${card.source.toUpperCase()}',
+                                      style: GoogleFonts.outfit(fontSize: 12, color: AppTheme.primary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                icon: const FaIcon(FontAwesomeIcons.copy, size: 14, color: AppTheme.textSecondary),
+                                tooltip: 'Copy Citation',
+                                splashRadius: 18,
+                                onPressed: () => _copyIndividualCitation(context, card),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
       ),
     );
@@ -342,16 +471,59 @@ class InvestigationResultsScreen extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1200),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.grey[900],
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              resp.bibtex.isNotEmpty ? resp.bibtex : "% No BibTeX citations available",
-              style: GoogleFonts.firaCode(fontSize: 12, color: Colors.greenAccent),
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Scientific Citations (BibTeX)',
+                    style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textPrimary),
+                  ),
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _copyBibtex(context, resp),
+                        icon: const FaIcon(FontAwesomeIcons.copy, size: 13),
+                        label: Text('Copy BibTeX', style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w600)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primary,
+                          side: const BorderSide(color: AppTheme.primary),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        onPressed: () => _downloadBibtex(context, resp),
+                        icon: const FaIcon(FontAwesomeIcons.download, size: 13),
+                        label: Text('Download .bib', style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.grey[900],
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: SelectableText(
+                  resp.bibtex.isNotEmpty ? resp.bibtex : "% No BibTeX citations available",
+                  style: GoogleFonts.firaCode(fontSize: 12, color: Colors.greenAccent),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -420,9 +592,9 @@ class InvestigationResultsScreen extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.black.withOpacity(0.05)),
+          border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
           boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+            BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
           ],
         ),
         child: SelectableText.rich(
@@ -437,9 +609,9 @@ class InvestigationResultsScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withOpacity(0.05)),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
         ],
       ),
       child: SelectableText(
@@ -479,5 +651,133 @@ class InvestigationResultsScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _exportCsv(BuildContext context, PharmalyxQueryResponse resp) async {
+    if (resp.evidenceCards.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No evidence cards available to export.')),
+      );
+      return;
+    }
+
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Exporting evidence CSV...'), duration: Duration(seconds: 1)),
+      );
+
+      final api = PharmalyxApiService();
+      final csvText = await api.exportCsv(resp.toJson());
+      final filename = 'pharmalyx_evidence_${DateTime.now().millisecondsSinceEpoch}.csv';
+
+      await downloadTextFile(
+        content: csvText,
+        filename: filename,
+        mimeType: 'text/csv;charset=utf-8',
+      );
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Evidence CSV downloaded successfully ($filename).')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to export CSV: $e'), backgroundColor: Colors.red[800]),
+        );
+      }
+    }
+  }
+
+  Future<void> _copyBibtex(BuildContext context, PharmalyxQueryResponse resp) async {
+    if (resp.bibtex.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No BibTeX citations available to copy.')),
+      );
+      return;
+    }
+
+    await Clipboard.setData(ClipboardData(text: resp.bibtex));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('BibTeX citations copied to clipboard.')),
+      );
+    }
+  }
+
+  Future<void> _downloadBibtex(BuildContext context, PharmalyxQueryResponse resp) async {
+    if (resp.bibtex.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No BibTeX citations available to download.')),
+      );
+      return;
+    }
+
+    try {
+      final filename = 'pharmalyx_citations_${DateTime.now().millisecondsSinceEpoch}.bib';
+      await downloadTextFile(
+        content: resp.bibtex,
+        filename: filename,
+        mimeType: 'application/x-bibtex;charset=utf-8',
+      );
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('BibTeX citations downloaded successfully ($filename).')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to download BibTeX: $e'), backgroundColor: Colors.red[800]),
+        );
+      }
+    }
+  }
+
+  Future<void> _downloadMarkdown(BuildContext context, PharmalyxQueryResponse resp) async {
+    try {
+      final markdownContent = MarkdownReportGenerator.generate(resp);
+      final filename = 'pharmalyx_report_${DateTime.now().millisecondsSinceEpoch}.md';
+
+      await downloadTextFile(
+        content: markdownContent,
+        filename: filename,
+        mimeType: 'text/markdown;charset=utf-8',
+      );
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Markdown report downloaded successfully ($filename).')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to generate Markdown report: $e'), backgroundColor: Colors.red[800]),
+        );
+      }
+    }
+  }
+
+  Future<void> _copyIndividualCitation(BuildContext context, PharmalyxEvidenceCard card) async {
+    final citation = card.toFormattedCitation();
+    if (citation.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Insufficient citation information available to copy.')),
+      );
+      return;
+    }
+
+    await Clipboard.setData(ClipboardData(text: citation));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Citation copied: "$citation"'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 }

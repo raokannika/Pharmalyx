@@ -38,7 +38,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
           bottomNavigationBar: NavigationBar(
             backgroundColor: Colors.white,
             elevation: 10,
-            shadowColor: Colors.black.withOpacity(0.1),
+            shadowColor: Colors.black.withValues(alpha: 0.1),
             height: 65,
             selectedIndex: state.selectedTabIndex,
             onDestinationSelected: (index) {

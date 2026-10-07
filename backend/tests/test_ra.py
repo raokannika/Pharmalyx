@@ -229,6 +229,81 @@ class TestRetrievalAgent(unittest.TestCase):
             self.assertEqual(ct_kw.get("condition"), "Asthma")
             self.assertEqual(ct_kw.get("intervention"), "Montelukast")
 
+    def test_concurrent_retrieval_success(self):
+        """Test concurrent retrieval succeeds when all connectors respond."""
+        from unittest.mock import MagicMock
+        mock_pm = MagicMock()
+        mock_pm.search.return_value = [EvidenceRecord(title="PM 1", source=SourceType.PUBMED, identifier="PMID:1")]
+        mock_ct = MagicMock()
+        mock_ct.search.return_value = [EvidenceRecord(title="CT 1", source=SourceType.CLINICAL_TRIALS, identifier="NCT001")]
+        mock_db = MagicMock()
+        mock_db.search.return_value = [EvidenceRecord(title="DB 1", source=SourceType.DRUGBANK, identifier="DB001")]
+
+        service = RetrievalService(pubmed_client=mock_pm, clinical_trials_client=mock_ct, drugbank_client=mock_db)
+        result = service.retrieve(self.sample_query)
+
+        self.assertIsInstance(result, RetrievedEvidenceSet)
+        self.assertEqual(result.total_retrieved, 3)
+        identifiers = [r.identifier for r in result.records]
+        self.assertIn("PMID:1", identifiers)
+        self.assertIn("NCT001", identifiers)
+        self.assertIn("DB001", identifiers)
+
+    def test_connector_failure_resilience_pubmed_down(self):
+        """Test that failure in PubMed does not crash retrieval and returns ClinicalTrials & DrugBank records."""
+        from unittest.mock import MagicMock
+        mock_pm = MagicMock()
+        mock_pm.search.side_effect = RuntimeError("NCBI E-Utilities 503 Server Error")
+        mock_ct = MagicMock()
+        mock_ct.search.return_value = [EvidenceRecord(title="CT 1", source=SourceType.CLINICAL_TRIALS, identifier="NCT001")]
+        mock_db = MagicMock()
+        mock_db.search.return_value = [EvidenceRecord(title="DB 1", source=SourceType.DRUGBANK, identifier="DB001")]
+
+        service = RetrievalService(pubmed_client=mock_pm, clinical_trials_client=mock_ct, drugbank_client=mock_db)
+        result = service.retrieve(self.sample_query)
+
+        self.assertIsInstance(result, RetrievedEvidenceSet)
+        self.assertEqual(result.total_retrieved, 2)
+        identifiers = [r.identifier for r in result.records]
+        self.assertIn("NCT001", identifiers)
+        self.assertIn("DB001", identifiers)
+
+    def test_connector_failure_resilience_clinicaltrials_down(self):
+        """Test that failure in ClinicalTrials does not crash retrieval and returns PubMed & DrugBank records."""
+        from unittest.mock import MagicMock
+        mock_pm = MagicMock()
+        mock_pm.search.return_value = [EvidenceRecord(title="PM 1", source=SourceType.PUBMED, identifier="PMID:1")]
+        mock_ct = MagicMock()
+        mock_ct.search.side_effect = TimeoutError("ClinicalTrials.gov connection timeout")
+        mock_db = MagicMock()
+        mock_db.search.return_value = [EvidenceRecord(title="DB 1", source=SourceType.DRUGBANK, identifier="DB001")]
+
+        service = RetrievalService(pubmed_client=mock_pm, clinical_trials_client=mock_ct, drugbank_client=mock_db)
+        result = service.retrieve(self.sample_query)
+
+        self.assertIsInstance(result, RetrievedEvidenceSet)
+        self.assertEqual(result.total_retrieved, 2)
+        identifiers = [r.identifier for r in result.records]
+        self.assertIn("PMID:1", identifiers)
+        self.assertIn("DB001", identifiers)
+
+    def test_empty_connector_results_resilience(self):
+        """Test that empty results from all connectors return an empty evidence set gracefully."""
+        from unittest.mock import MagicMock
+        mock_pm = MagicMock()
+        mock_pm.search.return_value = []
+        mock_ct = MagicMock()
+        mock_ct.search.return_value = []
+        mock_db = MagicMock()
+        mock_db.search.return_value = []
+
+        service = RetrievalService(pubmed_client=mock_pm, clinical_trials_client=mock_ct, drugbank_client=mock_db)
+        result = service.retrieve(self.sample_query)
+
+        self.assertIsInstance(result, RetrievedEvidenceSet)
+        self.assertEqual(result.total_retrieved, 0)
+        self.assertEqual(len(result.records), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@ Pharmalyx — FastAPI Application Entry Point
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from config import settings
 from app.api.consolidated import router as consolidated_router
 from app.api.contradiction import router as contradiction_router
 from app.api.evidence import router as evidence_router
@@ -22,8 +23,8 @@ app = FastAPI(
 # Enable CORS for Flutter web / mobile app requests
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=settings.cors_origins,
+    allow_credentials=settings.cors_allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )

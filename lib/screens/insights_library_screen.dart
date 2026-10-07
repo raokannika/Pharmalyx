@@ -27,15 +27,19 @@ class _InsightsLibraryScreenState extends State<InsightsLibraryScreen> {
   void _openInvestigation(BuildContext context, Map<String, dynamic> item) async {
     final appState = Provider.of<AppState>(context, listen: false);
     PharmalyxQueryResponse? resp = item['response'] as PharmalyxQueryResponse?;
+    final sessionId = item['session_id'] as String?;
 
-    if (resp == null && item['session_id'] != null) {
+    if ((resp == null || resp.evidenceCards.isEmpty) && sessionId != null && sessionId.trim().isNotEmpty) {
       showDialog(
         context: context,
         barrierDismissible: false,
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
-      resp = await appState.openSession(item['session_id']);
+      resp = await appState.openSession(sessionId.trim());
       if (context.mounted) Navigator.pop(context); // dismiss loading
+    } else if (sessionId != null && sessionId.trim().isNotEmpty) {
+      // Sync active session in appState
+      appState.openSession(sessionId.trim());
     }
 
     if (resp != null && context.mounted) {
@@ -153,9 +157,9 @@ class _InsightsLibraryScreenState extends State<InsightsLibraryScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.black.withOpacity(0.05)),
+                        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
                         boxShadow: [
-                          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+                          BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
                         ],
                       ),
                       child: Column(
@@ -166,9 +170,9 @@ class _InsightsLibraryScreenState extends State<InsightsLibraryScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.primary.withOpacity(0.1),
+                                  color: AppTheme.primary.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: AppTheme.primary.withOpacity(0.2)),
+                                  border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2)),
                                 ),
                                 child: Text(
                                   molecule.toUpperCase(),
@@ -216,7 +220,7 @@ class _InsightsLibraryScreenState extends State<InsightsLibraryScreen> {
                             ),
                           ],
                           const SizedBox(height: 14),
-                          Divider(color: Colors.black.withOpacity(0.05)),
+                          Divider(color: Colors.black.withValues(alpha: 0.05)),
                           const SizedBox(height: 8),
                           Row(
                             children: [

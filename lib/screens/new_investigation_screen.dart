@@ -80,9 +80,9 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.black.withOpacity(0.05)),
+                    border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
                     boxShadow: [
-                      BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+                      BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
                     ],
                   ),
                   child: TextField(
@@ -130,8 +130,8 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.black.withOpacity(0.05)),
-                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 5)],
+                      border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 5)],
                     ),
                     child: Column(
                       children: [
@@ -162,8 +162,8 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.black.withOpacity(0.05)),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 5)],
+                    border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 5)],
                   ),
                   child: Column(
                     children: [
@@ -190,7 +190,7 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border(top: BorderSide(color: Colors.black.withOpacity(0.05))),
+          border: Border(top: BorderSide(color: Colors.black.withValues(alpha: 0.05))),
         ),
         child: Center(
           child: ConstrainedBox(
@@ -224,9 +224,9 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: AppTheme.primary.withOpacity(0.1),
+            color: AppTheme.primary.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
           ),
           child: Text(
             code,

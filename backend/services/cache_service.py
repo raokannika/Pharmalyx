@@ -28,7 +28,11 @@ class CacheService:
     """SQLite-backed cache for API responses and pipeline investigation results."""
 
     def __init__(self, db_path: Optional[str] = None):
-        self._db_path = get_db_path(db_path)
+        self._custom_db_path = db_path
+
+    @property
+    def _db_path(self) -> str:
+        return get_db_path(self._custom_db_path)
 
     async def init_db(self) -> None:
         """Create cache table if not exists."""
