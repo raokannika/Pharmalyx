@@ -157,10 +157,32 @@ class QueryUnderstandingAgent:
             primary_molecule = "Unspecified Molecule"
             molecule_identified = False
 
+        import re
+        if not molecule_identified:
+            found_drugs = re.findall(
+                r'\b(Metformin|Montelukast|Propranolol|Semaglutide|Tirzepatide|Pembrolizumab|Donepezil|Aspirin|Cannabidiol|Atorvastatin|Losartan)\b',
+                raw_query,
+                re.IGNORECASE
+            )
+            if found_drugs:
+                primary_molecule = found_drugs[0].capitalize()
+                molecule_identified = True
+
+        target_ind = g.get("target_indication", "Unspecified Indication")
+        if target_ind == raw_query or target_ind in ("Unspecified Indication", "None", ""):
+            dis_m = re.search(
+                r'\b(non-alcoholic fatty liver disease|fatty liver disease|fatty liver|nafld|nash|asthma|copd|bronchitis|alzheimer\'?s(?:\s+disease)?|parkinson\'?s(?:\s+disease)?|type 2 diabetes|diabetes mellitus|diabetes|hypertension|multiple sclerosis|rheumatoid arthritis|breast cancer|lung cancer|prostate cancer|melanoma|glioblastoma|covid-19|sars-cov-2|depression|schizophrenia|atherosclerosis|hyperlipidemia|heart failure|stroke|epilepsy|obesity|dementia|cardiovascular risk reduction|cardiovascular risk)\b',
+                raw_query,
+                re.IGNORECASE
+            )
+            if dis_m:
+                matched_dis = dis_m.group(1).strip()
+                target_ind = matched_dis.title() if matched_dis.islower() else matched_dis
+
         grounding = MoleculeGrounding(
             primary_molecule=primary_molecule,
             molecule_identified=molecule_identified,
-            target_indication=g.get("target_indication", "Unspecified Indication"),
+            target_indication=target_ind,
             patient_population=g.get("patient_population", "General Population"),
             therapy_area=g.get("therapy_area", "General Medicine"),
             geography=g.get("geography", "Global"),
@@ -206,13 +228,41 @@ class QueryUnderstandingAgent:
                 "intervention": primary_molecule if molecule_identified else "",
             }
 
+        # Parse comparison mode and entities
+        comp_mode = bool(result.get("comparison_mode", False))
+        comp_entities = [str(x).strip() for x in result.get("comparison_entities", []) if str(x).strip()]
+        if not comp_entities and comp_mode:
+            for e in entities:
+                if e.entity_type.lower() == "drug" and e.canonical_name and e.canonical_name.lower() != primary_molecule.lower():
+                    comp_entities.append(e.canonical_name)
+
+        # Check raw query for comparison cues if LLM missed it
+        import re
+        if re.search(r'\b(compare|versus|vs\.?|head[- ]to[- ]head)\b', raw_query, re.IGNORECASE):
+            comp_mode = True
+            found_drugs = re.findall(
+                r'\b(Metformin|Montelukast|Propranolol|Semaglutide|Tirzepatide|Pembrolizumab|Donepezil|Aspirin|Cannabidiol|Atorvastatin|Losartan)\b',
+                raw_query,
+                re.IGNORECASE
+            )
+            for d in found_drugs:
+                c = d.capitalize()
+                if c.lower() != primary_molecule.lower() and c not in comp_entities:
+                    comp_entities.append(c)
+
+        if comp_entities and not comp_mode:
+            comp_mode = True
+        if comp_mode and intent in (IntentType.DRUG_REPURPOSING, IntentType.EVIDENCE_RETRIEVAL):
+            intent = IntentType.DRUG_COMPARISON
+            grounding.user_intent = IntentType.DRUG_COMPARISON
+
         return StructuredQuery(
             grounding=grounding,
             entities=entities,
             expanded_terms=result.get("expanded_terms", {}),
             temporal_filter=temporal,
-            comparison_mode=bool(result.get("comparison_mode", False)),
-            comparison_entities=result.get("comparison_entities", []),
+            comparison_mode=comp_mode,
+            comparison_entities=comp_entities,
             pubmed_query_string=pubmed_str,
             clinicaltrials_params=ct_params,
             is_followup=bool(result.get("is_followup", False)),
@@ -225,16 +275,37 @@ class QueryUnderstandingAgent:
         molecule = "Unspecified Molecule"
         identified = False
         indication = "Unspecified Indication"
+        comp_mode = False
+        comp_entities: list[str] = []
 
         # Heuristic drug name search
-        m = re.search(r'\b(Metformin|Montelukast|Propranolol|Semaglutide|Pembrolizumab|Donepezil|Aspirin|Cannabidiol|Atorvastatin|Losartan)\b', raw_query, re.IGNORECASE)
-        if m:
-            molecule = m.group(1).capitalize()
+        found_drugs = re.findall(
+            r'\b(Metformin|Montelukast|Propranolol|Semaglutide|Tirzepatide|Pembrolizumab|Donepezil|Aspirin|Cannabidiol|Atorvastatin|Losartan)\b',
+            raw_query,
+            re.IGNORECASE
+        )
+        if found_drugs:
+            # Deduplicate preserving order
+            unique_drugs = []
+            for d in found_drugs:
+                c = d.capitalize()
+                if c not in unique_drugs:
+                    unique_drugs.append(c)
+
+            molecule = unique_drugs[0]
             identified = True
+
+            if len(unique_drugs) > 1:
+                comp_entities = unique_drugs[1:]
+                comp_mode = True
+
+        # Check explicit comparison wording
+        if not comp_mode and re.search(r'\b(compare|versus|vs\.?|head[- ]to[- ]head)\b', raw_query, re.IGNORECASE):
+            comp_mode = True
 
         # Heuristic indication extraction
         # 1. Direct disease keyword check
-        dis_m = re.search(r'\b(asthma|copd|bronchitis|alzheimer\'?s(?:\s+disease)?|parkinson\'?s(?:\s+disease)?|type 2 diabetes|diabetes mellitus|diabetes|hypertension|multiple sclerosis|rheumatoid arthritis|breast cancer|lung cancer|prostate cancer|melanoma|glioblastoma|covid-19|sars-cov-2|depression|schizophrenia|atherosclerosis|hyperlipidemia|heart failure|stroke|epilepsy|obesity|dementia|nafld|nash)\b', raw_query, re.IGNORECASE)
+        dis_m = re.search(r'\b(non-alcoholic fatty liver disease|fatty liver disease|fatty liver|nafld|nash|asthma|copd|bronchitis|alzheimer\'?s(?:\s+disease)?|parkinson\'?s(?:\s+disease)?|type 2 diabetes|diabetes mellitus|diabetes|hypertension|multiple sclerosis|rheumatoid arthritis|breast cancer|lung cancer|prostate cancer|melanoma|glioblastoma|covid-19|sars-cov-2|depression|schizophrenia|atherosclerosis|hyperlipidemia|heart failure|stroke|epilepsy|obesity|dementia|cardiovascular risk reduction|cardiovascular risk)\b', raw_query, re.IGNORECASE)
         if dis_m:
             matched_dis = dis_m.group(1).strip()
             indication = matched_dis.title() if matched_dis.islower() else matched_dis
@@ -250,6 +321,24 @@ class QueryUnderstandingAgent:
                     indication = cand.title() if cand.islower() else cand
 
         has_indication = (indication != "Unspecified Indication" and indication.strip() != "")
+
+        # Infer intent
+        q_lower = raw_query.lower()
+        if comp_mode or "compare" in q_lower or " vs " in q_lower or "versus" in q_lower:
+            intent = IntentType.DRUG_COMPARISON
+        elif "mechanism" in q_lower or "interaction" in q_lower or "pathway" in q_lower or "pharmacology" in q_lower:
+            intent = IntentType.DRUG_INTERACTION
+        elif "contradict" in q_lower or "conflict" in q_lower or "safety" in q_lower or "adverse" in q_lower or "side effect" in q_lower or "toxic" in q_lower:
+            intent = IntentType.CONTRADICTION_CHECK
+        elif "clinical trial" in q_lower or "trials" in q_lower:
+            intent = IntentType.CLINICAL_TRIAL
+        elif "everything" in q_lower or "overview" in q_lower or "all about" in q_lower:
+            intent = IntentType.GENERAL_SUMMARY
+        elif identified and has_indication:
+            intent = IntentType.DRUG_REPURPOSING
+        else:
+            intent = IntentType.EVIDENCE_RETRIEVAL
+
         if identified and has_indication:
             pubmed_str = f'"{molecule}"[TIAB] AND "{indication}"[TIAB]'
             ct_condition = indication
@@ -260,14 +349,24 @@ class QueryUnderstandingAgent:
             pubmed_str = raw_query
             ct_condition = indication if has_indication else ""
 
+        extracted_entities = []
+        if identified:
+            extracted_entities.append(ExtractedEntity(entity_text=molecule, entity_type="Drug", canonical_name=molecule))
+        for ce in comp_entities:
+            extracted_entities.append(ExtractedEntity(entity_text=ce, entity_type="Drug", canonical_name=ce))
+        if has_indication:
+            extracted_entities.append(ExtractedEntity(entity_text=indication, entity_type="Disease", canonical_name=indication))
+
         return StructuredQuery(
             grounding=MoleculeGrounding(
                 primary_molecule=molecule,
                 molecule_identified=identified,
                 target_indication=indication,
-                user_intent=IntentType.DRUG_REPURPOSING if identified else IntentType.EVIDENCE_RETRIEVAL,
+                user_intent=intent,
             ),
-            entities=[ExtractedEntity(entity_text=molecule, entity_type="Drug", canonical_name=molecule)] if identified else [],
+            entities=extracted_entities,
+            comparison_mode=comp_mode,
+            comparison_entities=comp_entities,
             pubmed_query_string=pubmed_str,
             clinicaltrials_params={"condition": ct_condition, "intervention": molecule if identified else ""},
             processing_time_ms=int((time.time() - start) * 1000),

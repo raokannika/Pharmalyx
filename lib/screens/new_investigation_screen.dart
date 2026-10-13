@@ -40,9 +40,14 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
     }
 
     final appState = Provider.of<AppState>(context, listen: false);
+    appState.setTabIndex(1);
     appState.submitResearchQuery(_queryController.text);
 
-    Navigator.pushNamed(context, '/research');
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, '/home');
+    }
   }
 
   @override

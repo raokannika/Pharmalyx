@@ -34,7 +34,9 @@ STUDY_TYPE_WEIGHTS = {
     "cohort": 0.6,
     "case_control": 0.5,
     "cross_sectional": 0.4,
+    "trial_registration": 0.35,
     "review_narrative": 0.35,
+    "in_vivo": 0.32,
     "in_vitro": 0.3,
     "computational": 0.25,
     "case_report": 0.2,
@@ -110,7 +112,7 @@ class EvidenceRankingAgent:
             stype_label = study_types.get(i, "unknown")
             stype = STUDY_TYPE_WEIGHTS.get(stype_label, 0.15)
 
-            # Composite EQS
+            # Composite EQS (Evidence Quality Score)
             eqs = (
                 w["sim"] * sim
                 + w["if"] * if_norm
@@ -119,9 +121,21 @@ class EvidenceRankingAgent:
                 + w["stype"] * stype
             )
 
+            # Query-specific Final Rank Score: combines objective EQS with Molecule/Indication directness
+            q_rel = getattr(doc, "query_relevance_score", 1.0)
+            if structured_query.grounding.molecule_identified:
+                final_rank = eqs * (0.35 + 0.65 * q_rel)
+            else:
+                final_rank = eqs
+
+            tier = getattr(doc, "relevance_tier", 1)
+            label = getattr(doc, "relevance_label", "Direct Primary Evidence")
+            explanation = f"Tier {tier}: {label} (Query Relevance={q_rel:.2f}, EQS={eqs:.3f})"
+
             ranked.append(RankedDocument(
                 **doc.model_dump(),
                 eqs_score=round(eqs, 4),
+                final_rank_score=round(final_rank, 4),
                 eqs_components=EQSComponents(
                     semantic_similarity=round(sim, 4),
                     journal_impact=round(if_norm, 4),
@@ -130,15 +144,17 @@ class EvidenceRankingAgent:
                     study_quality=round(stype, 4),
                 ),
                 study_type=stype_label,
+                relevance_explanation=explanation,
             ))
 
-        # Sort by EQS descending
-        ranked.sort(key=lambda d: d.eqs_score, reverse=True)
+        # Sort by Final Rank Score descending (with EQS as secondary tiebreaker)
+        ranked.sort(key=lambda d: (d.final_rank_score, d.eqs_score), reverse=True)
 
         elapsed = int((time.time() - start) * 1000)
         logger.info(
-            "ERA complete: ranked %d docs in %dms, top EQS=%.4f",
-            len(ranked), elapsed, ranked[0].eqs_score if ranked else 0,
+            "ERA complete: ranked %d docs in %dms, top FinalRank=%.4f (top EQS=%.4f)",
+            len(ranked), elapsed, ranked[0].final_rank_score if ranked else 0,
+            ranked[0].eqs_score if ranked else 0,
         )
         return ranked
 
@@ -165,44 +181,89 @@ class EvidenceRankingAgent:
                     embeddings.append(r)
         return embeddings
 
+    @staticmethod
+    def _heuristic_classify_study_type(doc: UnifiedDocument) -> str:
+        """Deterministically classify study type from metadata, title, and abstract."""
+        raw = (doc.study_type_raw or "").lower()
+        title = (doc.title or "").lower()
+        abstract = (doc.abstract or "").lower()
+        full_text = f"{title} {abstract}"
+
+        if doc.nct_id or "clinicaltrial" in (doc.source.value if hasattr(doc.source, "value") else str(doc.source)):
+            if not doc.abstract or len(doc.abstract.strip()) <= 30:
+                return "trial_registration"
+            if "randomized" in full_text or "rct" in full_text or "placebo" in full_text or "phase 3" in full_text or "phase 2" in full_text:
+                return "rct"
+            return "trial_registration"
+
+        if "meta-analysis" in raw or "meta-analysis" in title or "meta analysis" in title:
+            return "meta_analysis"
+        if "systematic review" in raw or "systematic review" in title:
+            return "systematic_review"
+        if "randomized controlled trial" in raw or "randomized" in title or "placebo-controlled" in title or "double-blind" in title:
+            return "rct"
+        if "cohort" in raw or "cohort study" in title or "prospective cohort" in full_text:
+            return "cohort"
+        if "case-control" in raw or "case-control" in title:
+            return "case_control"
+        if "cross-sectional" in raw or "cross-sectional" in title:
+            return "cross_sectional"
+        if "case report" in raw or "case report" in title or "case series" in title:
+            return "case_report"
+        if "review" in raw or "review" in title:
+            return "review_narrative"
+        if "in vitro" in title or "in vitro" in abstract or "cell culture" in abstract:
+            return "in_vitro"
+        if "in vivo" in title or "mice" in title or "murine" in title or "rat " in title or "rats" in title or "animal model" in abstract:
+            return "in_vivo"
+        if "docking" in title or "molecular dynamics" in title or "in silico" in title or "computational" in title:
+            return "computational"
+
+        # Check in abstract
+        if "randomized controlled trial" in abstract or "randomly assigned" in abstract:
+            return "rct"
+        if "systematic review" in abstract:
+            return "systematic_review"
+        if "meta-analysis" in abstract:
+            return "meta_analysis"
+        if "cohort" in abstract:
+            return "cohort"
+        if "case report" in abstract:
+            return "case_report"
+
+        return "unknown"
+
     async def _batch_classify_study_types(
         self, documents: list[UnifiedDocument]
     ) -> dict[int, str]:
-        """Classify study types for all documents."""
+        """Classify study types for all documents combining heuristics and Gemini."""
         study_types: dict[int, str] = {}
 
-        # First check if study_type_raw gives us enough info
+        # First evaluate deterministic rule-based classifications
         for i, doc in enumerate(documents):
-            raw = (doc.study_type_raw or "").lower()
-            if raw in STUDY_TYPE_WEIGHTS:
-                study_types[i] = raw
-                continue
-            # Quick heuristics
-            if "clinical trial" in raw or "interventional" in raw.lower():
-                study_types[i] = "rct"
-                continue
-            if "observational" in raw.lower():
-                study_types[i] = "cohort"
-                continue
+            h_type = self._heuristic_classify_study_type(doc)
+            if h_type != "unknown":
+                study_types[i] = h_type
 
-        # Use Gemini for the rest
+        # Use Gemini for remaining ambiguous records
         unclassified = [i for i in range(len(documents)) if i not in study_types]
-        batch_size = 5
-        for batch_start in range(0, len(unclassified), batch_size):
-            batch_indices = unclassified[batch_start : batch_start + batch_size]
-            tasks = [
-                self.gemini.classify_study_type(
-                    documents[i].title,
-                    documents[i].abstract[:500],
-                )
-                for i in batch_indices
-            ]
-            results = await asyncio.gather(*tasks, return_exceptions=True)
-            for idx, result in zip(batch_indices, results):
-                if isinstance(result, Exception):
-                    study_types[idx] = "unknown"
-                else:
-                    study_types[idx] = result
+        if unclassified:
+            batch_size = 5
+            for batch_start in range(0, len(unclassified), batch_size):
+                batch_indices = unclassified[batch_start : batch_start + batch_size]
+                tasks = [
+                    self.gemini.classify_study_type(
+                        documents[i].title,
+                        documents[i].abstract[:500],
+                    )
+                    for i in batch_indices
+                ]
+                results = await asyncio.gather(*tasks, return_exceptions=True)
+                for idx, result in zip(batch_indices, results):
+                    if isinstance(result, Exception) or not result or result == "unknown":
+                        study_types[idx] = self._heuristic_classify_study_type(documents[idx])
+                    else:
+                        study_types[idx] = result
 
         return study_types
 

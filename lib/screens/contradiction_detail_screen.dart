@@ -84,8 +84,17 @@ class ContradictionDetailScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header: Entity, ContraScore gauge
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -109,7 +118,8 @@ class ContradictionDetailScreen extends StatelessWidget {
                   style: GoogleFonts.outfit(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.purple[800]),
                 ),
               ),
-              const Spacer(),
+            ],
+          ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(

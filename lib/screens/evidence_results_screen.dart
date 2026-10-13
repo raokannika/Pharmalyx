@@ -71,26 +71,34 @@ class _EvidenceResultsScreenState extends State<EvidenceResultsScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             color: Colors.white,
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
-                Text(
-                  'SORT BY:',
-                  style: GoogleFonts.outfit(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
-                ),
-                const SizedBox(width: 8),
-                DropdownButton<String>(
-                  value: _selectedSort,
-                  underline: const SizedBox(),
-                  style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primary),
-                  onChanged: (val) {
-                    if (val != null) setState(() => _selectedSort = val);
-                  },
-                  items: const [
-                    DropdownMenuItem(value: 'eqs', child: Text('EQS Score (High to Low)')),
-                    DropdownMenuItem(value: 'recency', child: Text('Publication Recency')),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'SORT BY:',
+                      style: GoogleFonts.outfit(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textSecondary),
+                    ),
+                    const SizedBox(width: 8),
+                    DropdownButton<String>(
+                      value: _selectedSort,
+                      underline: const SizedBox(),
+                      style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primary),
+                      onChanged: (val) {
+                        if (val != null) setState(() => _selectedSort = val);
+                      },
+                      items: const [
+                        DropdownMenuItem(value: 'eqs', child: Text('EQS Score (High to Low)')),
+                        DropdownMenuItem(value: 'recency', child: Text('Publication Recency')),
+                      ],
+                    ),
                   ],
                 ),
-                const Spacer(),
                 // Filter dropdown
                 DropdownButton<String>(
                   value: _filterSource,
@@ -148,12 +156,21 @@ class _EvidenceResultsScreenState extends State<EvidenceResultsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Top row: Source badge, Rank, EQS Score badge
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
-              _buildSourceBadge(card.source),
-              const SizedBox(width: 8),
-              _buildStudyTypeBadge(card.studyType),
-              const Spacer(),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _buildSourceBadge(card.source),
+                  _buildStudyTypeBadge(card.studyType),
+                ],
+              ),
               _buildEQSBadge(card.eqsScore),
             ],
           ),

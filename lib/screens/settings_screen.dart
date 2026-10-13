@@ -64,11 +64,24 @@ class SettingsScreen extends StatelessWidget {
                     _buildSectionHeader("SYSTEM"),
                     const SizedBox(height: 16),
                     _buildSettingContainer([
-                      _buildActionTile("Change Password", FontAwesomeIcons.lock),
+                      _buildActionTile(
+                        "Change Password",
+                        FontAwesomeIcons.lock,
+                        onTap: () => _showChangePasswordDialog(context),
+                      ),
                       _buildDivider(),
-                      _buildActionTile("Privacy Policy", FontAwesomeIcons.shieldHalved),
+                      _buildActionTile(
+                        "Privacy Policy",
+                        FontAwesomeIcons.shieldHalved,
+                        onTap: () => _showPrivacyPolicyDialog(context),
+                      ),
                       _buildDivider(),
-                      _buildActionTile("Log Out", FontAwesomeIcons.rightFromBracket, isDestructive: true),
+                      _buildActionTile(
+                        "Log Out",
+                        FontAwesomeIcons.rightFromBracket,
+                        isDestructive: true,
+                        onTap: () => _showLogOutDialog(context, state),
+                      ),
                     ]),
 
                     const SizedBox(height: 48),
@@ -84,6 +97,220 @@ class SettingsScreen extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+
+  void _showEditProfileDialog(BuildContext context, AppState state) {
+    final controller = TextEditingController(text: state.userName);
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            'Edit Profile',
+            style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Display Name',
+                style: GoogleFonts.outfit(fontSize: 13, color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                style: GoogleFonts.outfit(color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  hintText: 'Enter your name',
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.3)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppTheme.primary, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.outfit(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final trimmed = controller.text.trim();
+                if (trimmed.isNotEmpty) {
+                  state.setUserName(trimmed);
+                }
+                Navigator.pop(dialogContext);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text(
+                'Save',
+                style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showChangePasswordDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Row(
+            children: [
+              const FaIcon(FontAwesomeIcons.lock, size: 18, color: AppTheme.primary),
+              const SizedBox(width: 10),
+              Text(
+                'Change Password',
+                style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+              ),
+            ],
+          ),
+          content: Text(
+            'Pharmalyx is currently operating in local single-user research mode with secure local session storage. Multi-user enterprise credential management is managed through organization SSO.',
+            style: GoogleFonts.outfit(fontSize: 14, color: AppTheme.textSecondary, height: 1.4),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text('Understood', style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showPrivacyPolicyDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Row(
+            children: [
+              const FaIcon(FontAwesomeIcons.shieldHalved, size: 18, color: AppTheme.primary),
+              const SizedBox(width: 10),
+              Text(
+                'Privacy & Data Policy',
+                style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Data Sovereignty & Local Storage',
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.textPrimary),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'All scientific research investigations, agent queries, and evidence summaries remain strictly local on your device. Pharmalyx does not monetize or retain proprietary pharmaceutical research queries.',
+                  style: GoogleFonts.outfit(fontSize: 13, color: AppTheme.textSecondary, height: 1.4),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Intelligence Data Sources',
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.textPrimary),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Retrieval queries communicate directly with public scientific APIs (PubMed Central, ClinicalTrials.gov, FDA) or your configured private local engine instance.',
+                  style: GoogleFonts.outfit(fontSize: 13, color: AppTheme.textSecondary, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text('Close', style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showLogOutDialog(BuildContext context, AppState state) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            'Log Out',
+            style: GoogleFonts.outfit(fontWeight: FontWeight.bold, color: Colors.red),
+          ),
+          content: Text(
+            'Are you sure you want to end your current research session and log out?',
+            style: GoogleFonts.outfit(fontSize: 14, color: AppTheme.textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.outfit(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                state.clearResearchChat();
+                Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text(
+                'Log Out',
+                style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -128,7 +355,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           IconButton(
-            onPressed: () {}, 
+            onPressed: () => _showEditProfileDialog(context, state),
             icon: const FaIcon(FontAwesomeIcons.penToSquare, size: 18, color: AppTheme.textSecondary),
           )
         ],
@@ -199,7 +426,7 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActionTile(String title, FaIconData icon, {bool isDestructive = false}) {
+  Widget _buildActionTile(String title, FaIconData icon, {bool isDestructive = false, VoidCallback? onTap}) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       leading: FaIcon(icon, size: 18, color: isDestructive ? Colors.red : AppTheme.textSecondary),
@@ -212,7 +439,7 @@ class SettingsScreen extends StatelessWidget {
         )
       ),
       trailing: const Icon(Icons.chevron_right, size: 20, color: Colors.grey),
-      onTap: () {},
+      onTap: onTap ?? () {},
     );
   }
 

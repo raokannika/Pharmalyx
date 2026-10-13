@@ -208,7 +208,16 @@ class InvestigationResultsScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildSectionHeader("1. Executive Summary"),
-              _buildInfoCard(context, summary.executive_summary.isNotEmpty ? summary.executive_summary : (resp.mainSummary.isNotEmpty ? resp.mainSummary : "Executive summary not provided.")),
+              _buildInfoCard(
+                context,
+                MarkdownReportGenerator.sanitizeSummaryText(
+                  summary.executive_summary.isNotEmpty
+                      ? summary.executive_summary
+                      : (resp.mainSummary.isNotEmpty ? resp.mainSummary : "Executive summary not provided."),
+                  resp.sourceStatuses,
+                  resp.evidenceCards,
+                ),
+              ),
 
               const SizedBox(height: 24),
               _buildSectionHeader("2. Molecule Overview"),
@@ -393,8 +402,11 @@ class InvestigationResultsScreen extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
                 children: [
                   Text(
                     'Ranked Evidence Sources (${resp.evidenceCards.length})',
@@ -474,14 +486,19 @@ class InvestigationResultsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
                 children: [
                   Text(
                     'Scientific Citations (BibTeX)',
                     style: GoogleFonts.outfit(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textPrimary),
                   ),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       OutlinedButton.icon(
                         onPressed: () => _copyBibtex(context, resp),
@@ -494,7 +511,6 @@ class InvestigationResultsScreen extends StatelessWidget {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                       ),
-                      const SizedBox(width: 8),
                       ElevatedButton.icon(
                         onPressed: () => _downloadBibtex(context, resp),
                         icon: const FaIcon(FontAwesomeIcons.download, size: 13),

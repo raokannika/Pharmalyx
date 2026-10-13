@@ -354,8 +354,11 @@ class AppState with ChangeNotifier {
         response: response,
       ));
 
-      // Update history
-      await fetchHistory();
+      _isResearching = false;
+      notifyListeners();
+
+      // Update history asynchronously
+      fetchHistory();
 
     } catch (e) {
       debugPrint("Research query error: $e");

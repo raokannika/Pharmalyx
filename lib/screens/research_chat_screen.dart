@@ -373,12 +373,20 @@ class _ResearchChatScreenState extends State<ResearchChatScreen> {
         children: [
           // Header badges
           if (resp != null) ...[
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                _buildBadge(resp.intentLabel.replaceAll('_', ' ').toUpperCase(), AppTheme.secondary),
-                const SizedBox(width: 8),
-                _buildStrengthBadge(resp.evidenceStrength),
-                const Spacer(),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    _buildBadge(resp.intentLabel.replaceAll('_', ' ').toUpperCase(), AppTheme.secondary),
+                    _buildStrengthBadge(resp.evidenceStrength),
+                  ],
+                ),
                 Text(
                   '${resp.processingTimeMs}ms',
                   style: GoogleFonts.outfit(fontSize: 11, color: AppTheme.textSecondary),

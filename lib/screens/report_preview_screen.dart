@@ -68,9 +68,36 @@ class ReportPreviewScreen extends StatelessWidget {
     );
   }
 
+  String _getReportTitle(PharmalyxQueryResponse resp) {
+    final intent = resp.intentLabel.toLowerCase();
+    if (intent.contains('comparison')) {
+      return 'Comparative Evidence Analysis';
+    } else if (intent.contains('interaction')) {
+      return 'Mechanism & Pharmacology Briefing';
+    } else if (intent.contains('contradiction') || intent.contains('safety')) {
+      return 'Safety & Evidence Assessment';
+    } else if (intent.contains('trial')) {
+      return 'Clinical Trial Evidence Briefing';
+    } else if (resp.targetIndication.isEmpty || resp.targetIndication == 'Unspecified Indication' || intent.contains('general') || intent.contains('evidence')) {
+      return 'Drug Intelligence & Evidence Briefing';
+    }
+    return 'Drug Repurposing Executive Briefing';
+  }
+
+  String _getReportSubtitle(PharmalyxQueryResponse resp) {
+    final mol = resp.primaryMolecule.isNotEmpty ? resp.primaryMolecule : 'Unspecified Molecule';
+    final ind = resp.targetIndication;
+    final hasInd = ind.isNotEmpty && ind != 'Unspecified Indication';
+
+    if (hasInd) {
+      return 'Molecule: $mol • Indication: $ind';
+    }
+    return 'Molecule: $mol';
+  }
+
   Widget _buildPharmalyxReportView(BuildContext context, PharmalyxQueryResponse resp) {
-    final groundingMol = resp.primaryMolecule.isNotEmpty ? resp.primaryMolecule : 'Unspecified Molecule';
-    final groundingInd = resp.targetIndication.isNotEmpty ? resp.targetIndication : 'Unspecified Indication';
+    final title = _getReportTitle(resp);
+    final subtitle = _getReportSubtitle(resp);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -134,12 +161,12 @@ class ReportPreviewScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Drug Repurposing Executive Briefing',
+                        title,
                         style: GoogleFonts.outfit(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Molecule: $groundingMol • Indication: $groundingInd',
+                        subtitle,
                         style: GoogleFonts.outfit(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.primary),
                       ),
                       const SizedBox(height: 4),
@@ -185,7 +212,11 @@ class ReportPreviewScreen extends StatelessWidget {
                 Text('1. EXECUTIVE SUMMARY', style: _headingStyle()),
                 const SizedBox(height: 8),
                 Text(
-                  resp.mainSummary.isNotEmpty ? resp.mainSummary : resp.responseText,
+                  MarkdownReportGenerator.sanitizeSummaryText(
+                    resp.mainSummary.isNotEmpty ? resp.mainSummary : resp.responseText,
+                    resp.sourceStatuses,
+                    resp.evidenceCards,
+                  ),
                   style: GoogleFonts.outfit(fontSize: 14, height: 1.6, color: AppTheme.textPrimary),
                 ),
                 const SizedBox(height: 24),
@@ -366,15 +397,31 @@ class ReportPreviewScreen extends StatelessWidget {
               ),
             ),
             pw.SizedBox(height: 16),
-            pw.Text('Drug Repurposing Executive Briefing', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+            pw.Text(_getReportTitle(resp), style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 4),
-            pw.Text('Primary Molecule: ${resp.primaryMolecule} | Indication: ${resp.targetIndication}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColors.blue800)),
+            pw.Text(_getReportSubtitle(resp), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColors.blue800)),
             pw.SizedBox(height: 16),
             pw.Divider(),
 
+            if (resp.sourceStatuses.isNotEmpty) ...[
+              pw.Text('Data Source Provenance Status:', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
+              pw.SizedBox(height: 4),
+              pw.Text(
+                resp.sourceStatuses.entries.map((e) => '${e.key.toUpperCase()}: ${e.value.toUpperCase()}').join('  |  '),
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800),
+              ),
+              pw.SizedBox(height: 12),
+            ],
+
             pw.Text('Executive Summary', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
             pw.SizedBox(height: 8),
-            pw.Text(resp.mainSummary.isNotEmpty ? resp.mainSummary : resp.responseText),
+            pw.Text(
+              MarkdownReportGenerator.sanitizeSummaryText(
+                resp.mainSummary.isNotEmpty ? resp.mainSummary : resp.responseText,
+                resp.sourceStatuses,
+                resp.evidenceCards,
+              ),
+            ),
             pw.SizedBox(height: 16),
 
             if (resp.keyFindings.isNotEmpty) ...[

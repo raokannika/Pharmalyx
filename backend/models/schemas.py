@@ -162,6 +162,9 @@ class UnifiedDocument(BaseModel):
     # Relevance & Provenance
     molecule_relevance: float = 0.0
     indication_relevance: float = 0.0
+    relevance_tier: int = 1  # 1=Direct Primary, 2=Comparator/Combo, 3=Background/Concomitant, 4=Indirect/Indication-only, 5=Unrelated
+    relevance_label: str = "Direct Primary Evidence"
+    query_relevance_score: float = 1.0
     is_simulated: bool = False  # Explicit distinction between real vs prototype data
     retrieval_method: str = "api_keyword"
 
@@ -202,6 +205,7 @@ class EQSComponents(BaseModel):
 class RankedDocument(UnifiedDocument):
     """Ranked document contract with EQS composite score and justification."""
     eqs_score: float = 0.0
+    final_rank_score: float = 0.0
     eqs_components: EQSComponents = Field(default_factory=EQSComponents)
     study_type: str = "unknown"
     relevance_explanation: str = ""
@@ -310,6 +314,10 @@ class EvidenceCard(BaseModel):
     abstract_excerpt: str = ""
     study_type: str = ""
     eqs_score: float = 0.0
+    final_rank_score: float = 0.0
+    relevance_tier: int = 1
+    relevance_label: str = ""
+    query_relevance_score: float = 1.0
     eqs_components: EQSComponents = Field(default_factory=EQSComponents)
     source: str = ""
     is_simulated: bool = False

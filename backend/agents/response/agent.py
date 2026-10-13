@@ -17,6 +17,7 @@ from models.schemas import (
     StructuredQuery, RankedDocument, ContradictionReport,
     EvidenceSummary, EvidenceCard, ContradictionAlert,
     QueryResponse, EQSComponents, Severity, ReportValidationResult,
+    IntentType,
 )
 from services.gemini_service import GeminiService
 
@@ -132,17 +133,18 @@ class ResponseGenerationAgent:
             follow_ups = result.get("follow_up_suggestions", [])
         except Exception as e:
             logger.warning("RGA Gemini generation failed (%s), using summary text fallback", e)
-            response_text = self._build_markdown_fallback(g, evidence_summary)
+            response_text = self._build_markdown_fallback(g, evidence_summary, sq, ranked_documents)
             follow_ups = []
 
         if not follow_ups or len(follow_ups) < 3:
-            follow_ups = self._generate_default_followups(g)
+            follow_ups = self._generate_default_followups(g, sq)
 
         # Pre-export Validation Check
         validation = self.validate_report_for_export(
             grounding=g,
             summary=evidence_summary,
             cards=evidence_cards,
+            user_intent=sq.grounding.user_intent,
         )
 
         # Build BibTeX & CSV
@@ -189,6 +191,7 @@ class ResponseGenerationAgent:
         grounding: Any,
         summary: EvidenceSummary,
         cards: list[EvidenceCard],
+        user_intent: Any = None,
     ) -> ReportValidationResult:
         """Validate report completeness before allowing PDF export."""
         warnings = []
@@ -199,8 +202,12 @@ class ResponseGenerationAgent:
             missing.append("primary_molecule")
 
         if grounding.target_indication == "Unspecified Indication":
-            warnings.append("Target indication was not clearly specified.")
-            missing.append("target_indication")
+            intent_val = getattr(user_intent, "value", str(user_intent)) if user_intent else ""
+            if intent_val == "Drug Repurposing" or (hasattr(user_intent, "name") and user_intent.name == "DRUG_REPURPOSING"):
+                warnings.append("Target indication was not clearly specified for drug repurposing.")
+                missing.append("target_indication")
+            else:
+                warnings.append("Target indication was not specified (broad / general scope).")
 
         if not cards:
             warnings.append("No evidence documents retrieved.")
@@ -253,6 +260,10 @@ class ResponseGenerationAgent:
                 abstract_excerpt=doc.abstract[:300] if doc.abstract else "",
                 study_type=doc.study_type,
                 eqs_score=doc.eqs_score,
+                final_rank_score=doc.final_rank_score or doc.eqs_score,
+                relevance_tier=doc.relevance_tier,
+                relevance_label=doc.relevance_label,
+                query_relevance_score=doc.query_relevance_score,
                 eqs_components=doc.eqs_components,
                 source=doc.source.value,
                 is_simulated=doc.is_simulated,
@@ -282,14 +293,28 @@ class ResponseGenerationAgent:
             ))
         return alerts
 
-    def _generate_default_followups(self, g: Any) -> list[str]:
+    def _generate_default_followups(self, g: Any, sq: StructuredQuery | None = None) -> list[str]:
         mol = g.primary_molecule
         ind = g.target_indication
+        has_ind = ind and ind not in ("Unspecified Indication", "None", "")
         if g.molecule_identified:
+            if sq and sq.comparison_mode and sq.comparison_entities:
+                comp = sq.comparison_entities[0]
+                return [
+                    f"What head-to-head clinical trials compare {mol} directly with {comp}?",
+                    f"How do the adverse event and tolerability profiles of {mol} and {comp} differ?",
+                    f"What is the comparative cost-effectiveness and market positioning between {mol} and {comp}?",
+                ]
+            if has_ind:
+                return [
+                    f"What are the active Phase 3 clinical trials for {mol} in {ind}?",
+                    f"What is the patent expiry timeline and FTO status for {mol}?",
+                    f"What are the primary drug interactions for {mol}?",
+                ]
             return [
-                f"What are the active Phase 3 clinical trials for {mol} in {ind}?",
-                f"What is the patent expiry timeline and FTO status for {mol}?",
-                f"What are the primary drug interactions for {mol}?",
+                f"What are the most common adverse events and contraindications reported for {mol}?",
+                f"What is the pharmacological mechanism of action and primary receptor target of {mol}?",
+                f"What active clinical trials are investigating {mol} across indications?",
             ]
         return [
             "What clinical trials are currently active in this indication?",
@@ -297,22 +322,246 @@ class ResponseGenerationAgent:
             "What FDA regulatory pathways apply to this therapy area?",
         ]
 
-    def _build_markdown_fallback(self, g: Any, s: EvidenceSummary) -> str:
+    def _build_markdown_fallback(
+        self,
+        g: Any,
+        s: EvidenceSummary,
+        sq: StructuredQuery | None = None,
+        ranked_docs: list[RankedDocument] | None = None,
+    ) -> str:
         mol = g.primary_molecule
         ind = g.target_indication
-        return f"""# Repurposing Assessment: {mol} for {ind}
+        intent = sq.grounding.user_intent if sq else (getattr(g, "user_intent", None) or IntentType.GENERAL_SUMMARY)
+        has_ind = ind and ind not in ("Unspecified Indication", "None", "")
+        docs = ranked_docs or []
 
-## Executive Summary
-{s.executive_summary or 'No executive summary generated.'}
+        # Check for established indication vs de novo repurposing
+        is_established = False
+        if has_ind:
+            established_pairs = {
+                "montelukast": ["asthma", "allergic rhinitis", "bronchospasm"],
+                "metformin": ["type 2 diabetes", "diabetes", "hyperglycemia", "t2d", "t2dm"],
+                "atorvastatin": ["hypercholesterolemia", "dyslipidemia", "cardiovascular disease", "lipid"],
+                "aspirin": ["pain", "fever", "inflammation", "cardiovascular prophylaxis", "thrombosis"],
+                "pembrolizumab": ["melanoma", "nsclc", "lung cancer", "hodgkin lymphoma"],
+                "propranolol": ["hypertension", "angina", "arrhythmia", "infantile hemangioma", "migraine"],
+                "donepezil": ["alzheimer", "dementia"],
+                "sildenafil": ["erectile dysfunction", "pulmonary arterial hypertension", "pah"],
+                "losartan": ["hypertension", "diabetic nephropathy"],
+                "omeprazole": ["gerd", "peptic ulcer", "acid reflux"],
+            }
+            m_lower = mol.lower().strip()
+            i_lower = ind.lower().strip()
+            for established_mol, keywords in established_pairs.items():
+                if established_mol in m_lower and any(kw in i_lower for kw in keywords):
+                    is_established = True
+                    break
 
-## Clinical Evidence & Trials
-{s.clinical_evidence_synthesis or 'No clinical synthesis available.'}
+        # Determine Report Title
+        query_text = (sq.pubmed_query_string or " ".join(e.canonical_name or e.entity_text for e in sq.entities)).lower() if sq else ""
+        is_safety_query = intent == IntentType.CONTRADICTION_CHECK or any(w in query_text for w in ["safety", "adverse", "risk", "side effect", "toxic", "tolerability"])
 
-## Patent & Market Opportunity
-{s.patent_ip_landscape or 'Patent data unavailable.'}
+        if intent == IntentType.DRUG_COMPARISON and sq and sq.comparison_entities:
+            comp_str = ", ".join(sq.comparison_entities)
+            title = f"Comparative Evidence Analysis: {mol} vs {comp_str}" + (f" in {ind}" if has_ind else "")
+        elif intent == IntentType.DRUG_INTERACTION:
+            title = f"Mechanism of Action & Interaction Profile: {mol}" + (f" in {ind}" if has_ind else "")
+        elif is_safety_query:
+            title = f"Safety & Adverse Effect Assessment: {mol}" + (f" in {ind}" if has_ind else "")
+        elif intent == IntentType.CLINICAL_TRIAL:
+            title = f"Clinical Trial Evidence Briefing: {mol}" + (f" in {ind}" if has_ind else "")
+        elif is_established:
+            title = f"Clinical Evidence & Indication Review: {mol} for {ind}"
+        elif not has_ind or intent == IntentType.GENERAL_SUMMARY:
+            title = f"Drug Intelligence & Evidence Overview: {mol}"
+        else:
+            title = f"Drug Repurposing Assessment: {mol} for {ind}"
 
-## Final Recommendation
-{s.final_decision_recommendation or 'GO WITH CAUTION — detailed analysis pending.'}
+
+        # Evidence accounting: report only quantities supported by this stage.
+        retrieved_count = len(docs)
+        synthesized_count = min(len(docs), 8)
+
+        cited_sources = {
+            str(
+                getattr(d, "pmid", None)
+                or getattr(d, "doi", None)
+                or getattr(d, "nct_id", None)
+                or getattr(d, "title", None)
+                or ""
+            ).strip().lower()
+            for d in docs[:8]
+            if (
+                getattr(d, "pmid", None)
+                or getattr(d, "doi", None)
+                or getattr(d, "nct_id", None)
+                or getattr(d, "title", None)
+            )
+        }
+        cited_count = len(cited_sources)
+
+        # Bioequivalence / Healthy Volunteer PK audit
+        bioeq_docs = [
+            d for d in docs
+            if (
+                "bioequivalence" in (getattr(d, "relevance_label", "") or "").lower()
+                or "indirect bioequivalence" in (getattr(d, "relevance_label", "") or "").lower()
+                or (
+                    "bioequivalence" in (getattr(d, "title", "") or "").lower()
+                    and "healthy" in (getattr(d, "abstract", "") or "").lower()
+                )
+            )
+        ]
+
+        bioeq_note = ""
+        if bioeq_docs:
+            bioeq_lines = [
+                f"- **[{getattr(d, 'pmid', None) or getattr(d, 'nct_id', None) or 'Doc'}]** "
+                f"{getattr(d, 'title', 'Untitled')} (Healthy Volunteer PK / Bioequivalence). "
+                "*Note: Classified as indirect evidence; does not replace patient outcome studies.*"
+                for d in bioeq_docs[:3]
+            ]
+            bioeq_note = (
+                "\n\n### Indirect Pharmacokinetic / Bioequivalence Evidence\n"
+                + "\n".join(bioeq_lines)
+            )
+
+
+        # Section 1: Executive Summary
+        exec_text = s.executive_summary or "No executive summary generated."
+        evidence_accounting_block = (
+            f"\n\n*Evidence Accounting: {retrieved_count} record(s) supplied "
+            f"to response generation | {synthesized_count} record(s) considered "
+            f"for primary synthesis | {cited_count} distinct source record(s) "
+            f"represented in the response-stage evidence set.*"
+        )
+
+
+        # Section 2: Molecule & Indication Background
+        mol_text = s.molecule_overview or f"{mol} evaluated across indexed biomedical literature."
+        app_text = s.current_approved_uses or f"{mol} is indicated for established therapeutic indications."
+        sec2 = f"{mol_text}\n\n**Approved Uses & Regulatory Status:**\n{app_text}"
+
+        # Section 3: Clinical Evidence Synthesis
+        clin_text = (s.clinical_evidence_synthesis or "No clinical synthesis available.") + bioeq_note
+
+        # Section 4: Key Findings — Grouped by Direct vs Indirect vs Incomplete Evidence
+        if s.key_findings:
+            direct_kfs = []
+            indirect_kfs = []
+            incomplete_kfs = []
+
+            for kf in s.key_findings:
+                cit_part = f" — *{kf.citation}*" if kf.citation else ""
+                lvl_part = f" [{kf.evidence_level}]" if kf.evidence_level else ""
+                line = f"- **Finding{lvl_part}:** {kf.finding}{cit_part}"
+
+                if "[Incomplete Finding]" in kf.finding:
+                    incomplete_kfs.append(line)
+                elif any(p in kf.finding for p in ["[Active Comparator", "[Indirect", "[Background"]):
+                    indirect_kfs.append(line)
+                else:
+                    direct_kfs.append(line)
+
+            sec4_blocks = []
+            if direct_kfs:
+                sec4_blocks.append("### Direct Primary Evidence Findings\n" + "\n".join(direct_kfs))
+            if indirect_kfs:
+                sec4_blocks.append("### Related, Comparator & Indirect Evidence\n" + "\n".join(indirect_kfs))
+            if incomplete_kfs:
+                sec4_blocks.append("### Incomplete / Context-Limited Findings (Excluded from Primary Conclusions)\n" + "\n".join(incomplete_kfs))
+
+            sec4 = "\n\n".join(sec4_blocks) if sec4_blocks else "\n".join(f"- **Finding:** {kf.finding}" for kf in s.key_findings)
+        else:
+            sec4 = "No structured key findings available in the retrieved records."
+
+        # Section 5: Clinical Trials & Registry Activity
+        trials_text = s.ongoing_completed_trials or "No clinical trial registry records available."
+
+        # Section 6: Contradictions & Evidence Consistency
+        contra_text = s.contradictions_uncertainties or "No contradiction analysis available."
+        sec6 = f"**Evidence Consistency Status:**\n{contra_text}"
+
+        # Section 7: Safety Profile & Limitations
+        risks_text = s.risks_limitations or "Safety risks could not be established from retrieved records."
+        limits_text = s.methodological_limitations or "Findings are based on indexed records and abstracts."
+        sec7 = f"{risks_text}\n\n**Methodological Limitations:**\n{limits_text}"
+
+        # Section 8: Patent, FTO & Commercial Intelligence
+        patent_text = s.patent_ip_landscape or "Patent data unavailable."
+        fto_text = s.fto_considerations or "Freedom-to-operate evaluation unavailable."
+        market_text = s.market_opportunity or "Commercial market data unavailable."
+        comp_text = s.competitive_landscape or "Competitive landscape data unavailable."
+        sec8 = (
+            f"**Patent & Exclusivity Landscape:**\n{patent_text}\n\n"
+            f"**Freedom to Operate:**\n{fto_text}\n\n"
+            f"**Commercial Market Opportunity:**\n{market_text}\n\n"
+            f"**Competitive Landscape:**\n{comp_text}"
+        )
+
+        # Section 9: Strategic Recommendation & Evidence Strength Factors
+        strength_val = getattr(s.evidence_strength, "value", str(s.evidence_strength))
+        rationale = s.evidence_strength_rationale or "Evidence strength evaluated from study designs and quality scores."
+        rec_text = s.final_decision_recommendation or "GO WITH CAUTION — detailed analysis pending."
+        sec9 = (
+            f"**Evidence Strength Rating:** {strength_val.upper()}\n\n"
+            f"**Evaluation Factors & Rationale:**\n{rationale}\n\n"
+            f"**Strategic Recommendation:**\n{rec_text}"
+        )
+
+        # References
+        ref_lines = []
+        if docs:
+            for i, doc in enumerate(docs[:10], start=1):
+                first_author = doc.authors[0].split()[0] if doc.authors else "Unknown"
+                et_al = " et al." if doc.authors and len(doc.authors) > 1 else ""
+                year_str = f" ({doc.publication_year})" if doc.publication_year else ""
+                id_parts = []
+                if doc.pmid:
+                    id_parts.append(f"PMID: {doc.pmid}")
+                if doc.nct_id:
+                    id_parts.append(f"NCT: {doc.nct_id}")
+                if doc.doi:
+                    id_parts.append(f"DOI: {doc.doi}")
+                id_str = f" [{', '.join(id_parts)}]" if id_parts else ""
+                src_val = doc.source.value if hasattr(doc.source, "value") else str(doc.source)
+                ref_lines.append(f"[{i}] {first_author}{et_al}{year_str}. \"{doc.title}\". *{src_val.upper()}*{id_str}.")
+        elif s.recommended_readings:
+            for i, rr in enumerate(s.recommended_readings, start=1):
+                ref_lines.append(f"[{i}] \"{rr.title}\". {rr.citation}")
+
+        references_sec = ""
+        if ref_lines:
+            references_sec = "\n\n## References & Primary Sources\n" + "\n".join(ref_lines)
+
+        return f"""# {title}
+
+## 1. Executive Summary
+{exec_text}{evidence_accounting_block}
+
+## 2. Molecule & Indication Background
+{sec2}
+
+## 3. Clinical Evidence Synthesis
+{clin_text}
+
+## 4. Key Findings
+{sec4}
+
+## 5. Clinical Trials & Registry Activity
+{trials_text}
+
+## 6. Contradictions & Evidence Consistency
+{sec6}
+
+## 7. Safety Profile & Limitations
+{sec7}
+
+## 8. Patent, FTO & Commercial Intelligence
+{sec8}
+
+## 9. Strategic Recommendation
+{sec9}{references_sec}
 """
 
     def _generate_bibtex(self, docs: list[RankedDocument]) -> str:
@@ -351,6 +600,10 @@ class ResponseGenerationAgent:
                 "DOI": doc.doi or "",
                 "Study Type": doc.study_type,
                 "EQS Score": doc.eqs_score,
+                "Final Rank Score": doc.final_rank_score or doc.eqs_score,
+                "Relevance Tier": doc.relevance_tier,
+                "Relevance Label": doc.relevance_label,
+                "Query Relevance Score": doc.query_relevance_score,
                 "Source": doc.source.value,
                 "Is Simulated": doc.is_simulated,
                 "URL": doc.url,

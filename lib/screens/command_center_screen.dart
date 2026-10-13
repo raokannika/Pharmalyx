@@ -355,40 +355,46 @@ class CommandCenterScreen extends StatelessWidget {
   }
 
   Widget _buildRecentFileCard(BuildContext context, String title, String subtitle) {
-    return Container(
-      width: 160,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-           BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0,4)),
-        ]
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppTheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () {
+        Provider.of<AppState>(context, listen: false).setTabIndex(2);
+      },
+      child: Container(
+        width: 160,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+             BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0,4)),
+          ]
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const FaIcon(FontAwesomeIcons.fileLines, size: 14, color: AppTheme.primary),
             ),
-            child: const FaIcon(FontAwesomeIcons.fileLines, size: 14, color: AppTheme.primary),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 13, color: AppTheme.textPrimary),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: GoogleFonts.outfit(fontSize: 11, color: AppTheme.textSecondary),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 13, color: AppTheme.textPrimary),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: GoogleFonts.outfit(fontSize: 11, color: AppTheme.textSecondary),
+            ),
+          ],
+        ),
       ),
     );
   }
