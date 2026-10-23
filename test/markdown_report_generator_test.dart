@@ -42,6 +42,9 @@ void main() {
             claim2Source: 'FDA 2020 Boxed Warning',
             contraScore: 0.88,
             explanation: 'Differences likely stem from pediatric sub-population vulnerability.',
+            endpoint: 'Neuropsychiatric adverse events in pediatric vs general population',
+            differenceSummary: 'Smith 2023 evaluated adult cohort; FDA evaluated pediatric surveillance',
+            conflictNature: 'Apparent divergence attributable to pediatric population susceptibility',
           ),
         ],
         followUpSuggestions: ['Evaluate long-term pediatric safety profiles'],
@@ -60,6 +63,7 @@ void main() {
           market_opportunity: 'Global asthma therapeutics market exceed \$20B.',
           competitive_landscape: 'Competes with inhaled corticosteroids and biologics.',
           regulatory_feasibility: 'FDA approved; well-defined regulatory framework.',
+          risks_limitations: 'Neuropsychiatric events reported under FDA Boxed Warning.',
           repurposing_opportunity_assessment: 'Strong feasibility with established safety baseline.',
           final_decision_recommendation: 'GO (Advance to clinical validation)',
         ),
@@ -103,8 +107,19 @@ void main() {
       expect(md, contains('## 2. Molecule Overview & Approved Uses'));
       expect(md, contains('## 4. Clinical Evidence & Key Findings'));
       expect(md, contains('Statistically significant improvement in lung function (Smith et al., 2023 [PMID: 12345678])'));
+      expect(md, contains('### Study Populations & Cohorts'));
+      expect(md, contains('Pediatric and adult patients aged 6-65'));
+      expect(md, contains('### Methodological Limitations'));
+      expect(md, contains('Heterogeneity across observational cohorts'));
       expect(md, contains('## 5. Contradictions & Safety Uncertainties'));
       expect(md, contains('⚠️ Conflicting safety profiles in pediatric trials'));
+      expect(md, contains('**Compared Endpoint / Outcome**: Neuropsychiatric adverse events'));
+      expect(md, contains('- **Finding 1 (Smith 2023)**: "No neuropsychiatric signals observed in cohort A."'));
+      expect(md, contains('- **Finding 2 (FDA 2020 Boxed Warning)**: "Elevated anxiety reported in cohort B."'));
+      expect(md, contains('- **Study Differences & Context**: Smith 2023 evaluated adult cohort; FDA evaluated pediatric surveillance'));
+      expect(md, contains('- **Conflict Assessment**: Apparent divergence attributable to pediatric population susceptibility'));
+      expect(md, contains('### Safety & Risk Considerations'));
+      expect(md, contains('Neuropsychiatric events reported under FDA Boxed Warning.'));
       expect(md, contains('## 9. Ranked Evidence Table (1 Sources)'));
       expect(md, contains('| 1 | [Efficacy of Montelukast in Pediatric Asthma Patients](https://pubmed.ncbi.nlm.nih.gov/12345678/) | Smith J et al. | 2023 | PUBMED | Meta-Analysis / Systematic Review | 0.920 | 12345678 |'));
       expect(md, contains('```bibtex'));
@@ -113,7 +128,7 @@ void main() {
       expect(md, isNot(contains('Instance of')));
     });
 
-    test('Generates valid Markdown with empty evidence and no contradictions', () {
+    test('Generates valid Markdown with empty evidence and reports insufficient evidence for contradictions', () {
       final resp = PharmalyxQueryResponse(
         primaryMolecule: 'Aspirin',
         targetIndication: 'Pain',
@@ -147,10 +162,77 @@ void main() {
       expect(md, contains('# Pharmalyx Research Intelligence Report'));
       expect(md, contains('**Primary Molecule**: Aspirin'));
       expect(md, contains('**Target Indication**: Pain'));
-      expect(md, contains('No major clinical contradictions detected'));
+      expect(md, contains('Available evidence is insufficient to establish a contradiction'));
       expect(md, isNot(contains('## 9. Ranked Evidence Table')));
       expect(md, isNot(contains('```bibtex')));
       expect(md, isNot(contains('null')));
+    });
+
+    test('Reports directional consistency when >= 2 sources and no contradictions', () {
+      final card1 = PharmalyxEvidenceCard(
+        docId: 'DOC-1',
+        title: 'Study 1',
+        authorsShort: 'Author A',
+        journal: 'Journal A',
+        year: 2023,
+        pmid: '111',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/111/',
+        abstractExcerpt: 'Abstract 1',
+        studyType: 'RCT',
+        eqsScore: 0.88,
+        eqsComponents: EQSComponents.fromJson({}),
+        source: 'pubmed',
+        hasContradiction: false,
+      );
+      final card2 = PharmalyxEvidenceCard(
+        docId: 'DOC-2',
+        title: 'Study 2',
+        authorsShort: 'Author B',
+        journal: 'Journal B',
+        year: 2024,
+        pmid: '222',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/222/',
+        abstractExcerpt: 'Abstract 2',
+        studyType: 'RCT',
+        eqsScore: 0.85,
+        eqsComponents: EQSComponents.fromJson({}),
+        source: 'pubmed',
+        hasContradiction: false,
+      );
+
+      final resp = PharmalyxQueryResponse(
+        primaryMolecule: 'Metformin',
+        targetIndication: 'T2D',
+        moleculeIdentified: true,
+        responseText: 'Metformin summary.',
+        intentLabel: 'Efficacy',
+        entityLabels: ['Metformin'],
+        evidenceCards: [card1, card2],
+        contradictionAlerts: [],
+        followUpSuggestions: [],
+        evidenceStrength: 'Strong',
+        evidenceStrengthRationale: 'Two consistent RCTs',
+        evidenceSummary: PharmalyxEvidenceSummary(
+          executive_summary: 'Consistent efficacy across trials.',
+        ),
+        mainSummary: 'Summary',
+        keyFindings: [],
+        studyPopulations: '',
+        methodologicalLimitations: '',
+        recommendedReadings: [],
+        sourceStatuses: {'pubmed': 'success'},
+        totalSourcesRetrieved: 2,
+        sourcesAnalysed: 2,
+        processingTimeMs: 100,
+        sessionId: 'session-cons',
+        isValidForPdf: true,
+        validationWarnings: [],
+        bibtex: '',
+      );
+
+      final md = MarkdownReportGenerator.generate(resp);
+
+      expect(md, contains('No contradictions detected: analysis completed across retrieved records and demonstrates directional consistency.'));
     });
 
     test('Serialization toJson preserves evidence cards and metadata', () {

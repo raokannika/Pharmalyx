@@ -26,7 +26,19 @@ class _EvidenceResultsScreenState extends State<EvidenceResultsScreen> {
 
     if (resp == null || resp.evidenceCards.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Evidence Cards')),
+        appBar: AppBar(
+          title: const Text('Evidence Cards'),
+          leading: IconButton(
+            icon: const FaIcon(FontAwesomeIcons.arrowLeft, size: 20, color: AppTheme.textPrimary),
+            onPressed: () {
+              if (Navigator.canPop(context)) {
+                Navigator.pop(context);
+              } else {
+                Navigator.pushReplacementNamed(context, '/home');
+              }
+            },
+          ),
+        ),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -57,6 +69,16 @@ class _EvidenceResultsScreenState extends State<EvidenceResultsScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
+        leading: IconButton(
+          icon: const FaIcon(FontAwesomeIcons.arrowLeft, size: 20, color: AppTheme.textPrimary),
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/home');
+            }
+          },
+        ),
         title: Text(
           'Evidence Cards (${cards.length})',
           style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 18, color: AppTheme.textPrimary),

@@ -52,6 +52,12 @@ class MarkdownReportGenerator {
       buffer.writeln();
     }
 
+    // Query Relaxation Notice
+    if (resp.relaxationApplied && resp.relaxationNotes.isNotEmpty) {
+      buffer.writeln('> ℹ️ **Query Relaxation Applied:** ${resp.relaxationNotes}');
+      buffer.writeln();
+    }
+
     // 1. Executive Summary
     buffer.writeln('## 1. Executive Summary');
     buffer.writeln();
@@ -116,6 +122,22 @@ class MarkdownReportGenerator {
       }
       buffer.writeln();
     }
+    final populations = resp.studyPopulations.trim().isNotEmpty
+        ? resp.studyPopulations.trim()
+        : resp.evidenceSummary.study_populations.trim();
+    if (populations.isNotEmpty) {
+      buffer.writeln('### Study Populations & Cohorts');
+      buffer.writeln(populations);
+      buffer.writeln();
+    }
+    final limitations = resp.methodologicalLimitations.trim().isNotEmpty
+        ? resp.methodologicalLimitations.trim()
+        : resp.evidenceSummary.methodological_limitations.trim();
+    if (limitations.isNotEmpty) {
+      buffer.writeln('### Methodological Limitations');
+      buffer.writeln(limitations);
+      buffer.writeln();
+    }
 
     // 5. Contradictions & Safety Uncertainties
     buffer.writeln('## 5. Contradictions & Safety Uncertainties');
@@ -124,22 +146,40 @@ class MarkdownReportGenerator {
       for (final alert in resp.contradictionAlerts) {
         buffer.writeln('### ⚠️ ${alert.headline} (Severity: ${alert.severity.toUpperCase()}, ContraScore: ${alert.contraScore.toStringAsFixed(3)})');
         buffer.writeln();
+        if (alert.endpoint.isNotEmpty) {
+          buffer.writeln('- **Compared Endpoint / Outcome**: ${alert.endpoint}');
+        }
         if (alert.claim1Excerpt.isNotEmpty) {
-          buffer.writeln('- **Claim 1**: "${alert.claim1Excerpt}" *(${alert.claim1Source})*');
+          buffer.writeln('- **Finding 1 (${alert.claim1Source})**: "${alert.claim1Excerpt}"');
         }
         if (alert.claim2Excerpt.isNotEmpty) {
-          buffer.writeln('- **Claim 2**: "${alert.claim2Excerpt}" *(${alert.claim2Source})*');
+          buffer.writeln('- **Finding 2 (${alert.claim2Source})**: "${alert.claim2Excerpt}"');
+        }
+        if (alert.differenceSummary.isNotEmpty) {
+          buffer.writeln('- **Study Differences & Context**: ${alert.differenceSummary}');
+        }
+        if (alert.conflictNature.isNotEmpty) {
+          buffer.writeln('- **Conflict Assessment**: ${alert.conflictNature}');
         }
         if (alert.explanation.isNotEmpty) {
-          buffer.writeln('- **Analysis**: ${alert.explanation}');
+          buffer.writeln('- **Explanation & Synthesis**: ${alert.explanation}');
         }
         buffer.writeln();
       }
     } else if (resp.evidenceSummary.contradictions_uncertainties.trim().isNotEmpty) {
       buffer.writeln(resp.evidenceSummary.contradictions_uncertainties.trim());
       buffer.writeln();
+    } else if (resp.totalSourcesRetrieved < 2 && resp.evidenceCards.length < 2) {
+      buffer.writeln('Available evidence is insufficient to establish a contradiction: fewer than two evidence records were retrieved for comparative analysis.');
+      buffer.writeln();
     } else {
-      buffer.writeln('No major clinical contradictions detected across the analyzed evidence sources.');
+      buffer.writeln('No contradictions detected: analysis completed across retrieved records and demonstrates directional consistency.');
+      buffer.writeln();
+    }
+
+    if (resp.evidenceSummary.risks_limitations.trim().isNotEmpty) {
+      buffer.writeln('### Safety & Risk Considerations');
+      buffer.writeln(resp.evidenceSummary.risks_limitations.trim());
       buffer.writeln();
     }
 

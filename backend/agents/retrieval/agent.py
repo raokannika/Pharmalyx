@@ -11,6 +11,8 @@ import asyncio
 import time
 import logging
 import uuid
+import re
+import httpx
 
 from models.schemas import (
     StructuredQuery, UnifiedDocument, RetrievalResult, RetrievalStats,
@@ -22,6 +24,95 @@ from agents.retrieval.connectors.drugbank import DrugBankConnector
 from config import settings
 
 logger = logging.getLogger("pharmalyx.agent.retrieval")
+
+# Controlled indication aliases mapping canonical concepts to known clinical variations
+CONTROLLED_INDICATION_ALIASES: dict[str, list[str]] = {
+    "non-small cell lung cancer": [
+        "non-small cell lung cancer",
+        "non-small-cell lung cancer",
+        "non small cell lung cancer",
+        "nsclc",
+        "lung adenocarcinoma",
+        "squamous non-small cell lung cancer",
+        "non-squamous non-small cell lung cancer",
+        "non-small cell lung carcinoma",
+        "non-small-cell lung carcinoma",
+    ],
+    "nsclc": [
+        "non-small cell lung cancer",
+        "non-small-cell lung cancer",
+        "non small cell lung cancer",
+        "nsclc",
+        "lung adenocarcinoma",
+        "squamous non-small cell lung cancer",
+        "non-squamous non-small cell lung cancer",
+        "non-small cell lung carcinoma",
+        "non-small-cell lung carcinoma",
+    ],
+    "non-small-cell lung cancer": [
+        "non-small cell lung cancer",
+        "non-small-cell lung cancer",
+        "non small cell lung cancer",
+        "nsclc",
+        "lung adenocarcinoma",
+        "squamous non-small cell lung cancer",
+        "non-squamous non-small cell lung cancer",
+        "non-small cell lung carcinoma",
+        "non-small-cell lung carcinoma",
+    ],
+    "colorectal cancer": [
+        "colorectal cancer",
+        "colorectal carcinoma",
+        "crc",
+        "colon cancer",
+        "rectal cancer",
+    ],
+}
+
+# Controlled drug aliases mapping canonical molecules to known clinical trial codes / brand names
+CONTROLLED_DRUG_ALIASES: dict[str, list[str]] = {
+    "sotorasib": ["sotorasib", "amg-510", "amg 510", "amg510", "lumakras", "lumykras"],
+    "amg 510": ["sotorasib", "amg-510", "amg 510", "amg510", "lumakras", "lumykras"],
+    "amg-510": ["sotorasib", "amg-510", "amg 510", "amg510", "lumakras", "lumykras"],
+    "adagrasib": ["adagrasib", "mrtx849", "mrtx-849", "krazati"],
+}
+
+def normalize_text_for_matching(text: str) -> str:
+    """Normalize hyphens, dashes, underscores, and extra whitespace for robust clinical entity matching."""
+    if not text:
+        return ""
+    t = re.sub(r"[\-–—_]+", " ", text.lower())
+    return " ".join(t.split())
+
+def term_matches(term: str, raw_text: str, norm_text: str | None = None) -> bool:
+    """
+    Check if a term or alias matches in text:
+    - Short acronyms (<= 5 chars, e.g. 'nsclc', 'crc') use strict word-boundary matching.
+    - Multi-word phrases match raw substring or normalized hyphen/whitespace equivalent.
+    """
+    if not term or not raw_text:
+        return False
+    t_clean = term.strip().lower()
+    if not t_clean:
+        return False
+
+    # Word boundary match for short acronyms to avoid accidental substring matches
+    if len(t_clean) <= 5 and t_clean.isalpha():
+        pattern = r"\b" + re.escape(t_clean) + r"\b"
+        return bool(re.search(pattern, raw_text.lower()))
+
+    # Direct substring match
+    if t_clean in raw_text.lower():
+        return True
+
+    # Normalized match
+    if norm_text is None:
+        norm_text = normalize_text_for_matching(raw_text)
+    norm_t = normalize_text_for_matching(t_clean)
+    if norm_t and norm_t in norm_text:
+        return True
+
+    return False
 
 
 class RetrievalAgent:
@@ -130,6 +221,28 @@ class RetrievalAgent:
 
                 # Cap total PMIDs to settings.MAX_PUBMED_RESULTS
                 pmids = all_pmids[:settings.MAX_PUBMED_RESULTS]
+
+                # Comparison relaxation if initial query returned 0 PMIDs
+                if not pmids and date_range:
+                    logger.info("PubMed comparison search returned 0 PMIDs with date filter. Relaxing date range...")
+                    rel_tasks = [
+                        self.pubmed.search(q, max_results=per_query_limit, date_range=None)
+                        for q in queries
+                    ]
+                    rel_results = await asyncio.gather(*rel_tasks, return_exceptions=True)
+                    rel_pmids: list[str] = []
+                    seen_p: set[str] = set()
+                    for r in rel_results:
+                        if isinstance(r, list):
+                            for pid in r:
+                                if pid not in seen_p:
+                                    seen_p.add(pid)
+                                    rel_pmids.append(pid)
+                    if rel_pmids:
+                        pmids = rel_pmids[:settings.MAX_PUBMED_RESULTS]
+                        stats.relaxation_applied = True
+                        stats.relaxation_stage = 1
+                        stats.relaxation_notes = "Comparison retrieval: Removed publication date filter across all comparison query arms."
             else:
                 query = sq.pubmed_query_string
                 if not query:
@@ -147,6 +260,76 @@ class RetrievalAgent:
                     query, max_results=settings.MAX_PUBMED_RESULTS, date_range=date_range
                 )
 
+                # STAGED QUERY RELAXATION: Execute when initial strict PubMed query returns 0 hits
+                if not pmids:
+                    # Stage 1: Remove publication date range filter if present
+                    if date_range:
+                        logger.info("PubMed query yielded 0 hits with date filter. Attempting Stage 1 relaxation (no date limits)...")
+                        pmids = await self.pubmed.search(query, max_results=settings.MAX_PUBMED_RESULTS, date_range=None)
+                        if pmids:
+                            stats.relaxation_applied = True
+                            stats.relaxation_stage = 1
+                            stats.relaxation_notes = (
+                                f"Stage 1 relaxation applied: Removed publication date range filter ({date_range.get('from', '')}-{date_range.get('to', '')}) "
+                                f"to search across all publication years."
+                            )
+                            logger.info("Stage 1 relaxation yielded %d PMIDs", len(pmids))
+
+                    # Stage 2: Relax strict field tags [TIAB] and quotes to open keyword search (enabling NCBI MeSH & Automatic Term Mapping)
+                    if not pmids:
+                        logger.info("PubMed query yielded 0 hits. Attempting Stage 2 relaxation (open keyword search)...")
+                        mol_name = sq.grounding.primary_molecule if sq.grounding.molecule_identified else ""
+                        if mol_name and ind:
+                            relaxed_q = f"({mol_name}) AND ({ind})"
+                        elif mol_name:
+                            relaxed_q = mol_name
+                        elif ind:
+                            relaxed_q = ind
+                        else:
+                            import re
+                            relaxed_q = re.sub(r'\[TIAB\]', '', query, flags=re.IGNORECASE).replace('"', '').strip()
+
+                        if relaxed_q and relaxed_q != query:
+                            pmids = await self.pubmed.search(relaxed_q, max_results=settings.MAX_PUBMED_RESULTS, date_range=None)
+                            if pmids:
+                                stats.relaxation_applied = True
+                                stats.relaxation_stage = 2
+                                stats.relaxation_notes = (
+                                    f"Stage 2 relaxation applied: Relaxed field tags to standard keyword search ('{relaxed_q}'), "
+                                    f"enabling NCBI MeSH and automatic term mapping."
+                                )
+                                logger.info("Stage 2 relaxation yielded %d PMIDs", len(pmids))
+
+                    # Stage 3: Relax indication phrase using synonyms or core condition keywords
+                    if not pmids and ind:
+                        logger.info("PubMed query yielded 0 hits. Attempting Stage 3 relaxation (synonyms & core disease terms)...")
+                        mol_name = sq.grounding.primary_molecule if sq.grounding.molecule_identified else ""
+                        candidate_ind_terms: list[str] = []
+
+                        # Check expanded terms
+                        for term, syns in sq.expanded_terms.items():
+                            if ind.lower() in term.lower() or term.lower() in ind.lower():
+                                candidate_ind_terms.extend([s for s in syns if s.lower() != ind.lower()])
+
+                        # Core words from multi-word indication
+                        ind_tokens = [w for w in ind.split() if len(w) > 3]
+                        if len(ind_tokens) > 1:
+                            candidate_ind_terms.append(ind_tokens[-1])  # e.g., "Asthma" from "Pediatric Asthma"
+                            candidate_ind_terms.append(" ".join(ind_tokens[:2]))
+
+                        for alt_ind in candidate_ind_terms:
+                            alt_query = f"({mol_name}) AND ({alt_ind})" if mol_name else alt_ind
+                            alt_pmids = await self.pubmed.search(alt_query, max_results=settings.MAX_PUBMED_RESULTS, date_range=None)
+                            if alt_pmids:
+                                pmids = alt_pmids
+                                stats.relaxation_applied = True
+                                stats.relaxation_stage = 3
+                                stats.relaxation_notes = (
+                                    f"Stage 3 relaxation applied: Expanded indication search with related terminology ('{alt_ind}')."
+                                )
+                                logger.info("Stage 3 relaxation yielded %d PMIDs with term '%s'", len(pmids), alt_ind)
+                                break
+
             if not pmids:
                 stats.pubmed_status = SourceStatus.EMPTY
                 return []
@@ -157,6 +340,10 @@ class RetrievalAgent:
             stats.pubmed_fetched = len(docs)
             stats.pubmed_status = SourceStatus.SUCCESS if docs else SourceStatus.EMPTY
             return docs
+        except (httpx.TimeoutException, TimeoutError) as e:
+            logger.warning("PubMed connector timed out: %s", e)
+            stats.pubmed_status = SourceStatus.TIMEOUT
+            return []
         except Exception as e:
             logger.warning("PubMed connector failed: %s", e)
             stats.pubmed_status = SourceStatus.ERROR
@@ -219,6 +406,10 @@ class RetrievalAgent:
             stats.clinicaltrials_fetched = len(docs)
             stats.clinicaltrials_status = SourceStatus.SUCCESS if docs else SourceStatus.EMPTY
             return docs
+        except (httpx.TimeoutException, TimeoutError) as e:
+            logger.warning("ClinicalTrials connector timed out: %s", e)
+            stats.clinicaltrials_status = SourceStatus.TIMEOUT
+            return []
         except Exception as e:
             logger.warning("ClinicalTrials connector failed: %s", e)
             stats.clinicaltrials_status = SourceStatus.ERROR
@@ -249,6 +440,10 @@ class RetrievalAgent:
             stats.drugbank_fetched = len(docs)
             stats.drugbank_status = SourceStatus.SUCCESS
             return docs
+        except (httpx.TimeoutException, TimeoutError) as e:
+            logger.warning("DrugBank connector timed out: %s", e)
+            stats.drugbank_status = SourceStatus.TIMEOUT
+            return []
         except Exception as e:
             logger.warning("DrugBank connector failed: %s", e)
             stats.drugbank_status = SourceStatus.ERROR
@@ -299,15 +494,24 @@ class RetrievalAgent:
             if any(tm in term.lower() for tm in target_molecules):
                 expanded_mol_terms.extend([s.lower() for s in syns])
 
+        # Add controlled drug aliases
+        for mol_cand in target_molecules:
+            if mol_cand in CONTROLLED_DRUG_ALIASES:
+                expanded_mol_terms.extend(CONTROLLED_DRUG_ALIASES[mol_cand])
+
         all_mol_terms = list(set(target_molecules + expanded_mol_terms))
 
+        norm_title = normalize_text_for_matching(title_lower)
+        norm_abstract = normalize_text_for_matching(abstract_lower)
+        norm_full_text = f"{norm_title} {norm_abstract}"
+
         # Check molecule occurrence locations
-        mol_in_title = any(m in title_lower for m in all_mol_terms)
-        mol_in_mesh = any(any(m in mesh_term for m in all_mol_terms) for mesh_term in mesh_lower)
-        mol_in_abstract = any(m in abstract_lower for m in all_mol_terms)
+        mol_in_title = any(term_matches(m, title_lower, norm_title) for m in all_mol_terms)
+        mol_in_mesh = any(any(term_matches(m, mesh_term) for m in all_mol_terms) for mesh_term in mesh_lower)
+        mol_in_abstract = any(term_matches(m, abstract_lower, norm_abstract) for m in all_mol_terms)
         mol_present = mol_in_title or mol_in_mesh or mol_in_abstract
 
-        # Target indication matching
+        # Target indication matching with normalized and alias expansion
         target_ind = (sq.grounding.target_indication or "").lower().strip()
         expanded_ind_terms = []
         if target_ind and target_ind != "unspecified indication":
@@ -315,12 +519,31 @@ class RetrievalAgent:
                 if target_ind in term.lower() or term.lower() in target_ind:
                     expanded_ind_terms.extend([s.lower() for s in syns])
 
+            # Add controlled indication aliases
+            norm_target_ind = normalize_text_for_matching(target_ind)
+            for ind_key, aliases in CONTROLLED_INDICATION_ALIASES.items():
+                if norm_target_ind == normalize_text_for_matching(ind_key) or ind_key in target_ind:
+                    expanded_ind_terms.extend(aliases)
+
         all_ind_terms = list(set([target_ind] + expanded_ind_terms)) if target_ind and target_ind != "unspecified indication" else []
 
-        ind_in_title = any(it in title_lower for it in all_ind_terms) if all_ind_terms else False
-        ind_in_mesh = any(any(it in mesh_term for it in all_ind_terms) for mesh_term in mesh_lower) if all_ind_terms else False
-        ind_in_abstract = any(it in abstract_lower for it in all_ind_terms) if all_ind_terms else False
+        ind_in_title = any(term_matches(it, title_lower, norm_title) for it in all_ind_terms) if all_ind_terms else False
+        ind_in_mesh = any(any(term_matches(it, mesh_term) for it in all_ind_terms) for mesh_term in mesh_lower) if all_ind_terms else False
+        ind_in_abstract = any(term_matches(it, abstract_lower, norm_abstract) for it in all_ind_terms) if all_ind_terms else False
         ind_present = ind_in_title or ind_in_mesh or ind_in_abstract or not all_ind_terms
+
+        # Check for incidental mention of target indication in an off-target primary disease paper
+        is_off_target_primary_disease = False
+        if target_ind and any(k in target_ind for k in ["lung", "nsclc"]):
+            other_cancers = [
+                "colorectal cancer", "colorectal carcinoma", "colon cancer", "rectal cancer",
+                "pancreatic cancer", "breast cancer", "melanoma", "ovarian cancer",
+                "prostate cancer", "gastric cancer", "leukemia", "lymphoma",
+            ]
+            has_other_cancer_title = any(c in title_lower or c in norm_title for c in other_cancers)
+            has_target_in_title = any(term_matches(k, title_lower, norm_title) for k in ["lung", "nsclc", "non small cell", "non-small cell", "non-small-cell"])
+            if has_other_cancer_title and not has_target_in_title:
+                is_off_target_primary_disease = True
 
         # Comparator & Concomitant heuristics
         is_comparator_pattern = False
@@ -424,6 +647,13 @@ class RetrievalAgent:
             doc.query_relevance_score = 0.65
             doc.molecule_relevance = 0.90
             doc.indication_relevance = 0.50
+        elif is_off_target_primary_disease and mol_present:
+            # Tier 4: Indirect / Off-Target Primary Indication (e.g. Colorectal Cancer study when NSCLC requested)
+            doc.relevance_tier = 4
+            doc.relevance_label = "Indirect / Off-Target Evidence"
+            doc.query_relevance_score = 0.35
+            doc.molecule_relevance = 0.85
+            doc.indication_relevance = 0.20
         elif mol_present and ind_present:
             if is_concomitant_pattern:
                 # Tier 3: Concomitant / Background Treatment

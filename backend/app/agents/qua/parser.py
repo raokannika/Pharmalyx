@@ -24,7 +24,8 @@ INTENT_PATTERNS: List[Tuple[str, str]] = [
 # Suffixes commonly associated with drug names
 DRUG_SUFFIXES: Tuple[str, ...] = (
     "in", "mab", "ib", "ol", "stat", "vir", "tan", "pril", "pine", "pam", "lam",
-    "statin", "cillin", "mycin", "cycline", "zole", "tinib", "zumab", "ximab", "gliflozin"
+    "statin", "cillin", "mycin", "cycline", "zole", "tinib", "zumab", "ximab", "gliflozin",
+    "gliptin", "tide", "lukast", "parib", "sartan", "ciclib", "lisib", "rafenib", "afil",
 )
 
 # Known list of common drug/molecule names for domain heuristic matching
@@ -36,7 +37,9 @@ KNOWN_DRUGS: set[str] = {
     "paclitaxel", "cisplatin", "lenalidomide",
     "empagliflozin", "dapagliflozin", "semaglutide",
     "tirzepatide", "donepezil", "lecanemab",
-    "montelukast"
+    "montelukast", "ibrutinib", "sotorasib", "olaparib",
+    "baricitinib", "tofacitinib", "ruxolitinib", "propranolol",
+    "cannabidiol", "losartan", "nivolumab", "trastuzumab"
 }
 
 # Known disease patterns

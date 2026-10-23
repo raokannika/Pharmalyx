@@ -174,5 +174,101 @@ void main() {
       expect(api.baseUrl, isNotEmpty);
       expect(api.baseUrl.startsWith('http'), isTrue);
     });
+
+    test('register posts to /api/v1/auth/register and sets authToken', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/register');
+        expect(request.method, 'POST');
+        final body = jsonDecode(request.body);
+        expect(body['username'], 'test_researcher');
+        expect(body['password'], 'secretPass123');
+
+        return http.Response(
+          jsonEncode({
+            'token': 'tok_reg_999',
+            'user': {
+              'user_id': 'u_reg_999',
+              'username': 'test_researcher',
+              'email': 'test@pharmalyx.org',
+              'role': 'researcher',
+              'created_at': '2026-10-18T10:00:00Z',
+            },
+            'message': 'User registered successfully',
+          }),
+          201,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = PharmalyxApiService(baseUrl: 'http://test-server:8000', httpClient: client);
+      final res = await api.register(username: 'test_researcher', password: 'secretPass123');
+
+      expect(res['token'], 'tok_reg_999');
+      expect(api.authToken, 'tok_reg_999');
+    });
+
+    test('login posts to /api/v1/auth/login and sets authToken', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/login');
+        expect(request.method, 'POST');
+        final body = jsonDecode(request.body);
+        expect(body['username'], 'dr_analyst');
+        expect(body['password'], 'pass123456');
+
+        return http.Response(
+          jsonEncode({
+            'token': 'tok_login_888',
+            'user': {
+              'user_id': 'u_888',
+              'username': 'dr_analyst',
+              'role': 'lead_researcher',
+              'created_at': '2026-10-18T10:00:00Z',
+            },
+            'message': 'Login successful',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = PharmalyxApiService(baseUrl: 'http://test-server:8000', httpClient: client);
+      final res = await api.login(username: 'dr_analyst', password: 'pass123456');
+
+      expect(res['token'], 'tok_login_888');
+      expect(api.authToken, 'tok_login_888');
+    });
+
+    test('login throws exception on 401 Unauthorized', () async {
+      final client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({'detail': 'Invalid username or password'}),
+          401,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = PharmalyxApiService(baseUrl: 'http://test-server:8000', httpClient: client);
+
+      expect(
+        () async => await api.login(username: 'bad_user', password: 'wrong_password'),
+        throwsA(predicate((e) => e.toString().contains('Invalid username or password'))),
+      );
+    });
+
+    test('logout posts to /api/v1/auth/logout and clears authToken', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/logout');
+        expect(request.headers['Authorization'], 'Bearer active_token_123');
+        return http.Response(jsonEncode({'detail': 'Successfully logged out'}), 200);
+      });
+
+      final api = PharmalyxApiService(baseUrl: 'http://test-server:8000', httpClient: client);
+      api.setAuthToken('active_token_123');
+      expect(api.authToken, 'active_token_123');
+
+      final success = await api.logout();
+      expect(success, isTrue);
+      expect(api.authToken, isNull);
+    });
   });
 }

@@ -57,8 +57,15 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
       appBar: AppBar(
         title: Text('New Investigation', style: GoogleFonts.outfit(fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
         leading: IconButton(
+          key: const Key('newInvestigationBackButton'),
           icon: const FaIcon(FontAwesomeIcons.arrowLeft, size: 20, color: AppTheme.textPrimary),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/home');
+            }
+          },
         ),
         backgroundColor: Colors.transparent,
       ),
@@ -191,14 +198,16 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Colors.black.withValues(alpha: 0.05))),
-        ),
-        child: Center(
-          child: ConstrainedBox(
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: Colors.black.withValues(alpha: 0.05))),
+          ),
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 900),
             child: ElevatedButton(
               onPressed: _runAnalysis,
@@ -220,8 +229,9 @@ class _NewInvestigationScreenState extends State<NewInvestigationScreen> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildPipelineAgentRow(String code, String name, String description) {
     return Row(

@@ -50,18 +50,35 @@ def validate_citations(synthesis_dict: dict[str, Any], allowed_identifiers: Set[
 
     Returns (is_valid, invalid_identifiers_found).
     """
-    pattern = re.compile(r'\b(PMID:\d+|NCT\d+|DB\d+)\b', re.IGNORECASE)
-    invalid_found = []
+    pattern = re.compile(r'\b(?:PMID[:\s\-_]*(\d+)|(NCT\d+)|(DB\d+))\b', re.IGNORECASE)
+    invalid_found: list[str] = []
 
-    # Normalize allowed_identifiers for case-insensitive matching
-    allowed_norm = {ident.upper() for ident in allowed_identifiers}
+    # Normalize allowed_identifiers for robust matching
+    allowed_norm: set[str] = set()
+    for ident in allowed_identifiers:
+        raw_upper = ident.strip().upper()
+        allowed_norm.add(raw_upper)
+        # Extract digits if PMID format
+        pmid_match = re.search(r'\d+', raw_upper)
+        if pmid_match:
+            allowed_norm.add(pmid_match.group(0))
+            allowed_norm.add(f"PMID:{pmid_match.group(0)}")
 
     def _scan_val(val: Any):
         if isinstance(val, str):
-            matches = pattern.findall(val)
-            for m in matches:
-                if m.upper() not in allowed_norm:
-                    invalid_found.append(m)
+            for m in pattern.finditer(val):
+                pmid_num = m.group(1)
+                nct_id = m.group(2)
+                db_id = m.group(3)
+                if pmid_num:
+                    if pmid_num not in allowed_norm and f"PMID:{pmid_num}" not in allowed_norm:
+                        invalid_found.append(f"PMID:{pmid_num}")
+                elif nct_id:
+                    if nct_id.upper() not in allowed_norm:
+                        invalid_found.append(nct_id.upper())
+                elif db_id:
+                    if db_id.upper() not in allowed_norm:
+                        invalid_found.append(db_id.upper())
         elif isinstance(val, dict):
             for v in val.values():
                 _scan_val(v)
@@ -77,6 +94,7 @@ class GeminiService:
     """Unified LLM wrapper supporting both Gemini (google-genai SDK) and Groq providers."""
 
     GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+    validate_citations = staticmethod(validate_citations)
 
     def __init__(self):
         self.use_gemini = settings.USE_GEMINI

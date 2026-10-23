@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from config import settings
 from routes.query import router as query_router
 from routes.export import router as export_router
+from routes.auth import router as auth_router
 from services.session_service import SessionService
 
 # Configure logging
@@ -57,6 +58,7 @@ app.add_middleware(
 )
 
 # Include API routes
+app.include_router(auth_router)
 app.include_router(query_router)
 app.include_router(export_router)
 

@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../providers/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/research_guidance_sheet.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -74,6 +75,12 @@ class SettingsScreen extends StatelessWidget {
                         "Privacy Policy",
                         FontAwesomeIcons.shieldHalved,
                         onTap: () => _showPrivacyPolicyDialog(context),
+                      ),
+                      _buildDivider(),
+                      _buildActionTile(
+                        "Research Methodology & Guidance",
+                        FontAwesomeIcons.circleQuestion,
+                        onTap: () => ResearchGuidanceSheet.show(context),
                       ),
                       _buildDivider(),
                       _buildActionTile(

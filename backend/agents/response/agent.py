@@ -72,6 +72,7 @@ class ResponseGenerationAgent:
         conversation_history: list[dict] | None = None,
         session_id: str = "",
         source_statuses: dict[str, str] | None = None,
+        retrieval_stats: Any = None,
     ) -> QueryResponse:
         start = time.time()
         g = sq.grounding
@@ -85,59 +86,70 @@ class ResponseGenerationAgent:
         # Build contradiction alerts
         contradiction_alerts = self._build_contradiction_alerts(contradiction_report)
 
-        # Generate response text via Gemini
-        top_docs_brief = []
-        for i, d in enumerate(ranked_documents[:10]):
-            first_author = d.authors[0].split()[0] if d.authors else "Unknown"
-            sim_tag = " (Simulated)" if d.is_simulated else ""
-            top_docs_brief.append(
-                f"[{i+1}] {first_author} et al. ({d.publication_year or 'N/A'}) "
-                f"\"{d.title[:80]}\" - {d.study_type}{sim_tag}, EQS={d.eqs_score:.3f}"
+        if not ranked_documents:
+            logger.info("Zero evidence documents retrieved. Generating grounded response text.")
+            response_text = self._build_markdown_fallback(
+                g, evidence_summary, sq, ranked_documents, contradiction_report,
+                source_statuses=source_statuses, retrieval_stats=retrieval_stats
             )
-
-        contra_alert_text = "None"
-        if contradiction_report.contradiction_alert:
-            lines = []
-            for p in contradiction_report.contradiction_pairs[:5]:
-                lines.append(
-                    f"- {p.shared_entity}: \"{p.claim_1_text[:80]}...\" vs "
-                    f"\"{p.claim_2_text[:80]}...\" [ContraScore={p.contra_score}]"
-                )
-            contra_alert_text = "\n".join(lines)
-
-        history_str = json.dumps(conversation_history[-5:] if conversation_history else [], indent=2)
-
-        prompt = RGA_SYSTEM_PROMPT.format(
-            primary_molecule=g.primary_molecule,
-            molecule_identified=str(g.molecule_identified),
-            target_indication=g.target_indication,
-            user_query=original_query,
-            intent=g.user_intent.value,
-            conversation_history=history_str,
-            executive_summary=evidence_summary.executive_summary[:800],
-            clinical_synthesis=evidence_summary.clinical_evidence_synthesis[:800],
-            top_docs_brief="\n".join(top_docs_brief),
-            contra_count=contradiction_report.contradiction_count,
-            contradiction_alerts=contra_alert_text,
-            evidence_strength=evidence_summary.evidence_strength.value,
-            recommendation=evidence_summary.final_decision_recommendation,
-        )
-
-        try:
-            result = await self.gemini.generate_json(
-                system_prompt=prompt,
-                user_prompt=original_query,
-                temperature=0.4,
-            )
-            response_text = result.get("response_text", evidence_summary.executive_summary)
-            follow_ups = result.get("follow_up_suggestions", [])
-        except Exception as e:
-            logger.warning("RGA Gemini generation failed (%s), using summary text fallback", e)
-            response_text = self._build_markdown_fallback(g, evidence_summary, sq, ranked_documents)
-            follow_ups = []
-
-        if not follow_ups or len(follow_ups) < 3:
             follow_ups = self._generate_default_followups(g, sq)
+        else:
+            # Generate response text via Gemini
+            top_docs_brief = []
+            for i, d in enumerate(ranked_documents[:10]):
+                first_author = d.authors[0].split()[0] if d.authors else "Unknown"
+                sim_tag = " (Simulated)" if d.is_simulated else ""
+                top_docs_brief.append(
+                    f"[{i+1}] {first_author} et al. ({d.publication_year or 'N/A'}) "
+                    f"\"{d.title[:80]}\" - {d.study_type}{sim_tag}, EQS={d.eqs_score:.3f}"
+                )
+
+            contra_alert_text = "None"
+            if contradiction_report.contradiction_alert:
+                lines = []
+                for p in contradiction_report.contradiction_pairs[:5]:
+                    lines.append(
+                        f"- {p.shared_entity}: \"{p.claim_1_text[:80]}...\" vs "
+                        f"\"{p.claim_2_text[:80]}...\" [ContraScore={p.contra_score}]"
+                    )
+                contra_alert_text = "\n".join(lines)
+
+            history_str = json.dumps(conversation_history[-5:] if conversation_history else [], indent=2)
+
+            prompt = RGA_SYSTEM_PROMPT.format(
+                primary_molecule=g.primary_molecule,
+                molecule_identified=str(g.molecule_identified),
+                target_indication=g.target_indication,
+                user_query=original_query,
+                intent=g.user_intent.value,
+                conversation_history=history_str,
+                executive_summary=evidence_summary.executive_summary[:800],
+                clinical_synthesis=evidence_summary.clinical_evidence_synthesis[:800],
+                top_docs_brief="\n".join(top_docs_brief),
+                contra_count=contradiction_report.contradiction_count,
+                contradiction_alerts=contra_alert_text,
+                evidence_strength=evidence_summary.evidence_strength.value,
+                recommendation=evidence_summary.final_decision_recommendation,
+            )
+
+            try:
+                result = await self.gemini.generate_json(
+                    system_prompt=prompt,
+                    user_prompt=original_query,
+                    temperature=0.4,
+                )
+                response_text = result.get("response_text", evidence_summary.executive_summary)
+                follow_ups = result.get("follow_up_suggestions", [])
+            except Exception as e:
+                logger.warning("RGA Gemini generation failed (%s), using summary text fallback", e)
+                response_text = self._build_markdown_fallback(
+                    g, evidence_summary, sq, ranked_documents, contradiction_report,
+                    source_statuses=source_statuses, retrieval_stats=retrieval_stats
+                )
+                follow_ups = []
+
+            if not follow_ups or len(follow_ups) < 3:
+                follow_ups = self._generate_default_followups(g, sq)
 
         # Pre-export Validation Check
         validation = self.validate_report_for_export(
@@ -180,6 +192,8 @@ class ResponseGenerationAgent:
             validation_warnings=validation.validation_warnings,
             bibtex=bibtex,
             csv_rows=csv_rows,
+            relaxation_applied=getattr(retrieval_stats, "relaxation_applied", False) if retrieval_stats else False,
+            relaxation_notes=getattr(retrieval_stats, "relaxation_notes", "") if retrieval_stats else "",
         )
 
         logger.info("RGA complete: valid_for_pdf=%s (%d warnings) in %dms",
@@ -290,6 +304,9 @@ class ResponseGenerationAgent:
                 claim_2_source=pair.claim_2_source,
                 contra_score=pair.contra_score,
                 explanation=pair.explanation,
+                endpoint=pair.endpoint,
+                difference_summary=pair.difference_summary,
+                conflict_nature=pair.conflict_nature,
             ))
         return alerts
 
@@ -328,6 +345,9 @@ class ResponseGenerationAgent:
         s: EvidenceSummary,
         sq: StructuredQuery | None = None,
         ranked_docs: list[RankedDocument] | None = None,
+        contradiction_report: ContradictionReport | None = None,
+        source_statuses: dict[str, str] | None = None,
+        retrieval_stats: Any = None,
     ) -> str:
         mol = g.primary_molecule
         ind = g.target_indication
@@ -339,6 +359,11 @@ class ResponseGenerationAgent:
         is_established = False
         if has_ind:
             established_pairs = {
+                "sotorasib": ["non-small cell lung cancer", "non-small-cell lung cancer", "nsclc", "kras g12c", "lung cancer", "lung adenocarcinoma"],
+                "amg 510": ["non-small cell lung cancer", "non-small-cell lung cancer", "nsclc", "kras g12c", "lung cancer", "lung adenocarcinoma"],
+                "lumakras": ["non-small cell lung cancer", "non-small-cell lung cancer", "nsclc", "kras g12c", "lung cancer", "lung adenocarcinoma"],
+                "adagrasib": ["non-small cell lung cancer", "non-small-cell lung cancer", "nsclc", "kras g12c", "lung cancer"],
+                "krazati": ["non-small cell lung cancer", "non-small-cell lung cancer", "nsclc", "kras g12c", "lung cancer"],
                 "montelukast": ["asthma", "allergic rhinitis", "bronchospasm"],
                 "metformin": ["type 2 diabetes", "diabetes", "hyperglycemia", "t2d", "t2dm"],
                 "atorvastatin": ["hypercholesterolemia", "dyslipidemia", "cardiovascular disease", "lipid"],
@@ -378,9 +403,23 @@ class ResponseGenerationAgent:
             title = f"Drug Repurposing Assessment: {mol} for {ind}"
 
 
-        # Evidence accounting: report only quantities supported by this stage.
+        # Evidence accounting: distinguish retrieved records, unique sources, unique studies,
+        # records used for primary synthesis, and safety-relevant records.
         retrieved_count = len(docs)
-        synthesized_count = min(len(docs), 8)
+        unique_sources = set()
+        study_identifiers = set()
+        for d in docs:
+            src = getattr(d, "source", None)
+            src_str = src.value if hasattr(src, "value") else str(src or "unknown")
+            unique_sources.add(src_str)
+            sid = getattr(d, "nct_id", None) or getattr(d, "pmid", None) or getattr(d, "doi", None) or getattr(d, "doc_id", None)
+            if sid:
+                study_identifiers.add(str(sid).strip().lower())
+
+        unique_sources_count = len(unique_sources)
+        unique_studies_count = getattr(s, "unique_studies_count", 0) or len(study_identifiers)
+        synthesized_count = getattr(s, "primary_synthesis_count", 0) or min(len(docs), 12)
+        safety_count = getattr(s, "safety_relevant_count", 0)
 
         cited_sources = {
             str(
@@ -390,7 +429,7 @@ class ResponseGenerationAgent:
                 or getattr(d, "title", None)
                 or ""
             ).strip().lower()
-            for d in docs[:8]
+            for d in docs[:synthesized_count]
             if (
                 getattr(d, "pmid", None)
                 or getattr(d, "doi", None)
@@ -430,11 +469,16 @@ class ResponseGenerationAgent:
         # Section 1: Executive Summary
         exec_text = s.executive_summary or "No executive summary generated."
         evidence_accounting_block = (
-            f"\n\n*Evidence Accounting: {retrieved_count} record(s) supplied "
-            f"to response generation | {synthesized_count} record(s) considered "
-            f"for primary synthesis | {cited_count} distinct source record(s) "
-            f"represented in the response-stage evidence set.*"
+            f"\n\n*Evidence Accounting: {retrieved_count} record(s) supplied to response generation | "
+            f"{synthesized_count} record(s) considered for primary synthesis | "
+            f"{cited_count} distinct source record(s) represented in the response-stage evidence set.*"
         )
+        if unique_studies_count > 0 or safety_count > 0:
+            evidence_accounting_block += (
+                f"\n*Study Provenance Accounting: {unique_sources_count} distinct source(s) | "
+                f"{unique_studies_count} unique study identifier(s) | "
+                f"{safety_count} safety-relevant record(s) evaluated.*"
+            )
 
 
         # Section 2: Molecule & Indication Background
@@ -479,13 +523,39 @@ class ResponseGenerationAgent:
         trials_text = s.ongoing_completed_trials or "No clinical trial registry records available."
 
         # Section 6: Contradictions & Evidence Consistency
-        contra_text = s.contradictions_uncertainties or "No contradiction analysis available."
-        sec6 = f"**Evidence Consistency Status:**\n{contra_text}"
+        if contradiction_report and contradiction_report.contradiction_pairs:
+            contra_items = []
+            for p in contradiction_report.contradiction_pairs[:5]:
+                contra_items.append(
+                    f"### ⚠️ Conflicting Evidence on {p.shared_entity} (ContraScore: {p.contra_score:.3f})\n"
+                    f"- **Compared Endpoint**: {p.endpoint or 'Clinical therapeutic outcomes'}\n"
+                    f"- **Finding 1 ({p.claim_1_source})**: \"{p.claim_1_text}\"\n"
+                    f"- **Finding 2 ({p.claim_2_source})**: \"{p.claim_2_text}\"\n"
+                    f"- **Contextual Differences**: {p.difference_summary or 'Comparable cohorts evaluated without reported dosage or demographic disparities.'}\n"
+                    f"- **Conflict Assessment**: {p.conflict_nature or 'Opposing clinical findings reported on comparable evaluation criteria.'}\n"
+                    f"- **Detailed Explanation**: {p.explanation}"
+                )
+            sec6 = "\n\n".join(contra_items)
+        elif s.contradictions_uncertainties:
+            sec6 = f"**Evidence Consistency Status:**\n{s.contradictions_uncertainties}"
+        elif not docs or len(docs) < 2:
+            sec6 = "**Evidence Consistency Status:**\nAvailable evidence is insufficient to establish a contradiction: fewer than two evidence records were retrieved for comparative analysis."
+        else:
+            sec6 = (
+                "**Evidence Consistency Status:**\n"
+                "No direct contradictions detected among analyzed claims: comparative analysis completed without flagged conflicting endpoints. "
+                "*Note: Absence of detected contradictions indicates no opposing findings met the conflict threshold, but does not prove complete agreement across all unanalyzed endpoints.*"
+            )
 
         # Section 7: Safety Profile & Limitations
         risks_text = s.risks_limitations or "Safety risks could not be established from retrieved records."
         limits_text = s.methodological_limitations or "Findings are based on indexed records and abstracts."
-        sec7 = f"{risks_text}\n\n**Methodological Limitations:**\n{limits_text}"
+        pops_text = s.study_populations or ""
+        sec7_parts = [risks_text]
+        if pops_text:
+            sec7_parts.append(f"**Study Populations & Cohorts:**\n{pops_text}")
+        sec7_parts.append(f"**Methodological Limitations:**\n{limits_text}")
+        sec7 = "\n\n".join(sec7_parts)
 
         # Section 8: Patent, FTO & Commercial Intelligence
         patent_text = s.patent_ip_landscape or "Patent data unavailable."
@@ -512,7 +582,7 @@ class ResponseGenerationAgent:
         # References
         ref_lines = []
         if docs:
-            for i, doc in enumerate(docs[:10], start=1):
+            for i, doc in enumerate(docs[:synthesized_count], start=1):
                 first_author = doc.authors[0].split()[0] if doc.authors else "Unknown"
                 et_al = " et al." if doc.authors and len(doc.authors) > 1 else ""
                 year_str = f" ({doc.publication_year})" if doc.publication_year else ""
@@ -534,9 +604,33 @@ class ResponseGenerationAgent:
         if ref_lines:
             references_sec = "\n\n## References & Primary Sources\n" + "\n".join(ref_lines)
 
-        return f"""# {title}
+        banners = []
+        if retrieval_stats and getattr(retrieval_stats, "relaxation_applied", False):
+            stage_num = getattr(retrieval_stats, "relaxation_stage", 1)
+            r_notes = getattr(retrieval_stats, "relaxation_notes", "")
+            banners.append(f"> ℹ️ **Query Relaxation Notice (Stage {stage_num}):** {r_notes}")
 
-## 1. Executive Summary
+        if not docs:
+            has_error = False
+            if source_statuses:
+                error_sources = [src for src, st in source_statuses.items() if st in ("timeout", "error")]
+                if error_sources:
+                    has_error = True
+                    banners.append(
+                        f"> ⚠️ **Provider Retrieval Notice:** Upstream biomedical literature services ({', '.join(error_sources).upper()}) "
+                        "encountered timeouts or connection errors during this session. "
+                        "Findings below reflect deterministic system knowledge rather than full live search results."
+                    )
+            if not has_error:
+                banners.append(
+                    f"> ℹ️ **Literature Search Notice:** No indexed biomedical literature or clinical trial records matching '{mol}' "
+                    f"and '{ind}' were retrieved under current query parameters. "
+                    "Findings reflect established pharmacological context without unsupported external claims."
+                )
+
+        banner_text = ("\n\n" + "\n\n".join(banners) + "\n\n") if banners else "\n\n"
+
+        return f"""# {title}{banner_text}## 1. Executive Summary
 {exec_text}{evidence_accounting_block}
 
 ## 2. Molecule & Indication Background

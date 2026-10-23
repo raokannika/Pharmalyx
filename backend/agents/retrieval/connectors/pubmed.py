@@ -103,15 +103,15 @@ class PubMedConnector:
                 pmid_elem = medline.find("PMID")
                 pmid = pmid_elem.text if pmid_elem is not None else ""
 
-                # Title
+                # Title — use itertext to preserve text within child tags (e.g. <i>KRAS</i>)
                 title_elem = art.find("ArticleTitle")
-                title = title_elem.text if title_elem is not None else ""
+                title = "".join(title_elem.itertext()).strip() if title_elem is not None else ""
 
-                # Abstract — concatenate multiple AbstractText elements
+                # Abstract — concatenate multiple AbstractText elements preserving child markup
                 abstract_parts = []
                 for at in art.findall(".//AbstractText"):
                     label = at.get("Label", "")
-                    text = at.text or ""
+                    text = "".join(at.itertext()).strip()
                     if label:
                         abstract_parts.append(f"{label}: {text}")
                     else:
@@ -120,7 +120,7 @@ class PubMedConnector:
 
                 # Journal
                 journal_elem = art.find(".//Title")
-                journal = journal_elem.text if journal_elem is not None else ""
+                journal = "".join(journal_elem.itertext()).strip() if journal_elem is not None else ""
 
                 # Year
                 pub_date = medline.find(".//PubDate")

@@ -191,6 +191,9 @@ class PharmalyxContradictionAlert {
   final String claim2Source;
   final double contraScore;
   final String explanation;
+  final String endpoint;
+  final String differenceSummary;
+  final String conflictNature;
 
   PharmalyxContradictionAlert({
     required this.alertId,
@@ -203,6 +206,9 @@ class PharmalyxContradictionAlert {
     required this.claim2Source,
     required this.contraScore,
     required this.explanation,
+    this.endpoint = '',
+    this.differenceSummary = '',
+    this.conflictNature = '',
   });
 
   factory PharmalyxContradictionAlert.fromJson(dynamic json) {
@@ -218,6 +224,9 @@ class PharmalyxContradictionAlert {
         claim2Source: '',
         contraScore: 0.0,
         explanation: '',
+        endpoint: '',
+        differenceSummary: '',
+        conflictNature: '',
       );
     }
     final map = Map<String, dynamic>.from(json);
@@ -232,7 +241,28 @@ class PharmalyxContradictionAlert {
       claim2Source: map['claim_2_source']?.toString() ?? '',
       contraScore: _toDouble(map['contra_score'] ?? map['score']),
       explanation: map['explanation']?.toString() ?? '',
+      endpoint: map['endpoint']?.toString() ?? '',
+      differenceSummary: map['difference_summary']?.toString() ?? '',
+      conflictNature: map['conflict_nature']?.toString() ?? '',
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'alert_id': alertId,
+      'severity': severity,
+      'entity': entity,
+      'headline': headline,
+      'claim_1_excerpt': claim1Excerpt,
+      'claim_1_source': claim1Source,
+      'claim_2_excerpt': claim2Excerpt,
+      'claim_2_source': claim2Source,
+      'contra_score': contraScore,
+      'explanation': explanation,
+      'endpoint': endpoint,
+      'difference_summary': differenceSummary,
+      'conflict_nature': conflictNature,
+    };
   }
 }
 
@@ -309,6 +339,8 @@ class PharmalyxEvidenceSummary {
   final String risks_limitations;
   final String repurposing_opportunity_assessment;
   final String final_decision_recommendation;
+  final String study_populations;
+  final String methodological_limitations;
 
   PharmalyxEvidenceSummary({
     this.executive_summary = '',
@@ -329,6 +361,8 @@ class PharmalyxEvidenceSummary {
     this.risks_limitations = '',
     this.repurposing_opportunity_assessment = '',
     this.final_decision_recommendation = '',
+    this.study_populations = '',
+    this.methodological_limitations = '',
   });
 
   factory PharmalyxEvidenceSummary.fromJson(dynamic json) {
@@ -376,6 +410,8 @@ class PharmalyxEvidenceSummary {
         risks_limitations: map['risks_limitations']?.toString() ?? map['safety_risks']?.toString() ?? '',
         repurposing_opportunity_assessment: map['repurposing_opportunity_assessment']?.toString() ?? map['repurposing_assessment']?.toString() ?? '',
         final_decision_recommendation: map['final_decision_recommendation']?.toString() ?? map['strategic_decision_go_no_go']?.toString() ?? map['strategic_decision']?.toString() ?? '',
+        study_populations: map['study_populations']?.toString() ?? '',
+        methodological_limitations: map['methodological_limitations']?.toString() ?? '',
       );
     }
     return PharmalyxEvidenceSummary();
@@ -408,6 +444,8 @@ class PharmalyxQueryResponse {
   final bool isValidForPdf;
   final List<String> validationWarnings;
   final String bibtex;
+  final bool relaxationApplied;
+  final String relaxationNotes;
 
   PharmalyxQueryResponse({
     required this.primaryMolecule,
@@ -435,6 +473,8 @@ class PharmalyxQueryResponse {
     required this.isValidForPdf,
     required this.validationWarnings,
     required this.bibtex,
+    this.relaxationApplied = false,
+    this.relaxationNotes = '',
   });
 
   factory PharmalyxQueryResponse.fromJson(dynamic rawJson) {
@@ -526,6 +566,8 @@ class PharmalyxQueryResponse {
       isValidForPdf: json['is_valid_for_pdf'] == true || json['is_valid_for_pdf'] == null,
       validationWarnings: (json['validation_warnings'] as List? ?? []).map((w) => w.toString()).toList(),
       bibtex: json['bibtex']?.toString() ?? '',
+      relaxationApplied: json['relaxation_applied'] == true,
+      relaxationNotes: json['relaxation_notes']?.toString() ?? '',
     );
   }
 
@@ -576,6 +618,8 @@ class PharmalyxQueryResponse {
       'is_valid_for_pdf': isValidForPdf,
       'validation_warnings': validationWarnings,
       'bibtex': bibtex,
+      'relaxation_applied': relaxationApplied,
+      'relaxation_notes': relaxationNotes,
     };
   }
 }

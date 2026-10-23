@@ -95,6 +95,7 @@ class QueryRequest(BaseModel):
     session_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     conversation_history: list[ConversationMessage] = Field(default_factory=list)
     user_preferences: UserPreferences = Field(default_factory=UserPreferences)
+    bypass_cache: bool = False
 
 
 # =============================================================================
@@ -105,7 +106,7 @@ class ExtractedEntity(BaseModel):
     entity_text: str = ""
     entity_type: str = ""  # Drug, Disease, Gene, Protein, Outcome, Population, Procedure
     canonical_name: str = ""
-    mesh_id: str = ""
+    mesh_id: str | None = ""
     confidence: float = 0.0
 
 
@@ -183,6 +184,11 @@ class RetrievalStats(BaseModel):
     total_after_dedup: int = 0
     retrieval_time_ms: int = 0
 
+    # Staged Query Relaxation tracking
+    relaxation_applied: bool = False
+    relaxation_stage: int = 0
+    relaxation_notes: str = ""
+
 
 class RetrievalResult(BaseModel):
     """Output contract for Agent 2 (RA)."""
@@ -200,6 +206,10 @@ class EQSComponents(BaseModel):
     recency: float = 0.0
     citation_impact: float = 0.0
     study_quality: float = 0.0
+    journal_impact_available: bool = True
+    citation_impact_available: bool = True
+    renormalized: bool = False
+    calculation_basis: str = ""
 
 
 class RankedDocument(UnifiedDocument):
@@ -230,6 +240,9 @@ class ContradictionPair(BaseModel):
     topic_overlap: float = 0.0
     is_potential_contradiction: bool = True
     explanation: str = ""
+    endpoint: str = ""
+    difference_summary: str = ""
+    conflict_nature: str = ""
 
 
 class ContradictionReport(BaseModel):
@@ -238,6 +251,9 @@ class ContradictionReport(BaseModel):
     contradiction_alert: bool = False
     contradiction_count: int = 0
     high_confidence_count: int = 0
+    analysis_performed: bool = False
+    insufficient_evidence: bool = False
+    status_message: str = ""
 
 
 # =============================================================================
@@ -296,6 +312,9 @@ class EvidenceSummary(BaseModel):
     conflict_summary: str | None = None
     recommended_readings: list[RecommendedReading] = Field(default_factory=list)
     processing_time_ms: int = 0
+    primary_synthesis_count: int = 0
+    safety_relevant_count: int = 0
+    unique_studies_count: int = 0
 
 
 # =============================================================================
@@ -336,6 +355,9 @@ class ContradictionAlert(BaseModel):
     claim_2_source: str = ""
     contra_score: float = 0.0
     explanation: str = ""
+    endpoint: str = ""
+    difference_summary: str = ""
+    conflict_nature: str = ""
 
 
 class QueryResponse(BaseModel):
@@ -375,6 +397,8 @@ class QueryResponse(BaseModel):
     sources_analysed: int = 0
     processing_time_ms: int = 0
     session_id: str = ""
+    relaxation_applied: bool = False
+    relaxation_notes: str = ""
 
     # Export
     is_valid_for_pdf: bool = True

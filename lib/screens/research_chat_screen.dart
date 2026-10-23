@@ -53,9 +53,23 @@ class _ResearchChatScreenState extends State<ResearchChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final showBackButton = Navigator.canPop(context) || ModalRoute.of(context)?.settings.name == '/research';
+
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
+        leading: showBackButton
+            ? IconButton(
+                icon: const FaIcon(FontAwesomeIcons.arrowLeft, size: 18, color: AppTheme.textPrimary),
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  } else {
+                    Navigator.pushReplacementNamed(context, '/home');
+                  }
+                },
+              )
+            : null,
         title: Row(
           children: [
             Container(
@@ -416,7 +430,11 @@ class _ResearchChatScreenState extends State<ResearchChatScreen> {
               children: [
                 ElevatedButton.icon(
                   onPressed: () {
-                    Navigator.pushNamed(context, '/investigation_results', arguments: resp);
+                    final sid = resp.sessionId;
+                    final routeName = sid.isNotEmpty
+                        ? '/investigation_results?sessionId=$sid'
+                        : '/investigation_results';
+                    Navigator.pushNamed(context, routeName, arguments: resp);
                   },
                   icon: const FaIcon(FontAwesomeIcons.fileContract, size: 14),
                   label: const Text('17-Section Intelligence Report'),

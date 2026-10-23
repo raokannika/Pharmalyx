@@ -17,7 +17,19 @@ class ContradictionDetailScreen extends StatelessWidget {
 
     if (resp == null || resp.contradictionAlerts.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Contradiction Analysis')),
+        appBar: AppBar(
+          title: const Text('Contradiction Analysis'),
+          leading: IconButton(
+            icon: const FaIcon(FontAwesomeIcons.arrowLeft, size: 20, color: AppTheme.textPrimary),
+            onPressed: () {
+              if (Navigator.canPop(context)) {
+                Navigator.pop(context);
+              } else {
+                Navigator.pushReplacementNamed(context, '/home');
+              }
+            },
+          ),
+        ),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -36,6 +48,16 @@ class ContradictionDetailScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
+        leading: IconButton(
+          icon: FaIcon(FontAwesomeIcons.arrowLeft, size: 20, color: Colors.amber[900]),
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/home');
+            }
+          },
+        ),
         title: Text(
           '⚠ Contradiction Alerts (${alerts.length})',
           style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 18, color: Colors.amber[900]),

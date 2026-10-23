@@ -7,6 +7,7 @@ import logging
 from typing import List
 
 from app.agents.cda.utils import calculate_topic_overlap, classify_nli_relationship
+from app.models.common import NLIRelationship
 from app.models.contradiction import ContradictionAnalysisResult, ContradictionItem
 from app.models.ranking import EvidenceRankingResult
 
@@ -55,6 +56,22 @@ class ContradictionDetectionService:
                 claim_1 = f"[{item_i.evidence.identifier}] {item_i.evidence.title}"
                 claim_2 = f"[{item_j.evidence.identifier}] {item_j.evidence.title}"
 
+                # Extract endpoint, differences, and truthful explanation if contradictory
+                endpoint = "therapeutic efficacy and safety endpoints"
+                st_i = item_i.evidence.study_type or "clinical study"
+                st_j = item_j.evidence.study_type or "clinical study"
+                diff_summary = f"Study designs: [{item_i.evidence.identifier}] is {st_i}; [{item_j.evidence.identifier}] is {st_j}." if st_i != st_j else "Both studies evaluated comparable study contexts."
+                conflict_nature = "Genuine empirical conflict: Opposing clinical findings reported on comparable evaluation criteria." if st_i == st_j else f"Divergence may reflect differing study designs ({st_i} vs {st_j})."
+                
+                if nli_rel == NLIRelationship.CONTRADICTION:
+                    explanation = (
+                        f"Regarding {endpoint}: {claim_1} reported positive or therapeutic findings, "
+                        f"whereas {claim_2} reported contradictory or adverse findings. "
+                        f"{diff_summary} Assessment: {conflict_nature}"
+                    )
+                else:
+                    explanation = ""
+
                 c_item = ContradictionItem(
                     claim_1=claim_1,
                     claim_2=claim_2,
@@ -63,6 +80,10 @@ class ContradictionDetectionService:
                     topic_overlap=topic_overlap,
                     contra_score=score,
                     alert_status=alert,
+                    explanation=explanation,
+                    endpoint=endpoint if nli_rel == NLIRelationship.CONTRADICTION else "",
+                    difference_summary=diff_summary if nli_rel == NLIRelationship.CONTRADICTION else "",
+                    conflict_nature=conflict_nature if nli_rel == NLIRelationship.CONTRADICTION else "",
                 )
                 contradictions.append(c_item)
 

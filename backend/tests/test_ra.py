@@ -219,8 +219,8 @@ class TestRetrievalAgent(unittest.TestCase):
 
             asyncio.run(ra_agent.process(sq))
 
-            mock_pm_search.assert_called_once()
-            pm_query = mock_pm_search.call_args[0][0]
+            self.assertGreaterEqual(mock_pm_search.call_count, 1)
+            pm_query = mock_pm_search.call_args_list[0][0][0]
             self.assertIn("Montelukast", pm_query)
             self.assertIn("Asthma", pm_query)
 

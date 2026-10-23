@@ -87,33 +87,48 @@ async def execute_query(
     # 2. Check query cache
     pref_dict = request.user_preferences.model_dump()
     cache_key = cache.generate_query_cache_key(request.raw_query, pref_dict)
-    cached_data = await cache.get(cache_key)
+
+    if getattr(request, "bypass_cache", False):
+        logger.info("Bypassing cache on explicit request: %s", cache_key)
+        await cache.delete(cache_key)
+        cached_data = None
+    else:
+        cached_data = await cache.get(cache_key)
 
     if cached_data and isinstance(cached_data, dict):
-        logger.info("Serving query response from cache: %s", cache_key)
-        cached_data["session_id"] = sid
-        response = QueryResponse(**cached_data)
-        query_id = str(uuid.uuid4())
-        result_id = str(uuid.uuid4())
+        # Self-healing cache integrity check:
+        # If cached payload contains obsolete hardcoded strings from legacy versions
+        # (e.g. "pediatric surveillance and head-to-head"), invalidate stale entry immediately.
+        resp_text = cached_data.get("response_text", "")
+        if "pediatric surveillance and head-to-head" in resp_text:
+            logger.warning("Invalidating stale cache entry containing legacy boilerplate: %s", cache_key)
+            await cache.delete(cache_key)
+            cached_data = None
+        else:
+            logger.info("Serving query response from cache: %s", cache_key)
+            cached_data["session_id"] = sid
+            response = QueryResponse(**cached_data)
+            query_id = str(uuid.uuid4())
+            result_id = str(uuid.uuid4())
 
-        await sessions.save_query(
-            query_id=query_id,
-            session_id=sid,
-            raw_query=request.raw_query,
-            structured_query={"cached": True},
-            status="completed",
-        )
-        await sessions.save_investigation_result(
-            result_id=result_id,
-            query_id=query_id,
-            session_id=sid,
-            response_payload=cached_data,
-            generation_mode=cached_data.get("generation_mode", "deterministic_fallback"),
-            model_name=cached_data.get("llm_model"),
-        )
-        await sessions.add_message(sid, "user", request.raw_query)
-        await sessions.add_message(sid, "assistant", response.response_text)
-        return response
+            await sessions.save_query(
+                query_id=query_id,
+                session_id=sid,
+                raw_query=request.raw_query,
+                structured_query={"cached": True},
+                status="completed",
+            )
+            await sessions.save_investigation_result(
+                result_id=result_id,
+                query_id=query_id,
+                session_id=sid,
+                response_payload=cached_data,
+                generation_mode=cached_data.get("generation_mode", "deterministic_fallback"),
+                model_name=cached_data.get("llm_model"),
+            )
+            await sessions.add_message(sid, "user", request.raw_query)
+            await sessions.add_message(sid, "assistant", response.response_text)
+            return response
 
     # 3. Execute 6-agent pipeline
     try:

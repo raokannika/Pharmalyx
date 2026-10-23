@@ -13,6 +13,10 @@ class ContradictionItem(BaseModel):
     topic_overlap: float = Field(default=0.0, ge=0.0, le=1.0)
     contra_score: float = Field(default=0.0, ge=0.0, le=1.0, description="ContraScore (0-1)")
     alert_status: bool = Field(default=False, description="Flag for significant contradiction")
+    explanation: str | None = Field(default=None, description="Detailed evidence-grounded contradiction explanation")
+    endpoint: str | None = Field(default=None, description="Specific endpoint or clinical outcome being compared")
+    difference_summary: str | None = Field(default=None, description="Differences in population, dosage, or study design")
+    conflict_nature: str | None = Field(default=None, description="Assessment: genuine conflict vs different questions")
 
     @field_validator("claim_1", "claim_2")
     @classmethod

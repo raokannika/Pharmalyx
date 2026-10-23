@@ -4,6 +4,7 @@ import '../models/agent_config.dart';
 import '../config/agents.dart';
 import '../services/gemini_service.dart';
 import '../services/pharmalyx_api_service.dart';
+import '../services/session_storage.dart';
 import '../models/research_models.dart';
 
 class ResearchChatMessage {
@@ -40,7 +41,28 @@ class AppState with ChangeNotifier {
   final Map<String, dynamic> _agentResults = {};
 
   // Pharmalyx Research Engine State
-  final PharmalyxApiService _apiService = PharmalyxApiService();
+  final PharmalyxApiService _apiService;
+  final SessionStorage _storage;
+  String? _authToken;
+  Map<String, dynamic>? _currentUser;
+  bool _isAuthenticating = false;
+  String? _authError;
+  bool _isInitialized = false;
+  bool _sessionExpired = false;
+  String? _pendingRedirectRoute;
+  String? _lastActiveSessionId;
+
+  AppState({
+    PharmalyxApiService? apiService,
+    SessionStorage? storage,
+  })  : _apiService = apiService ?? PharmalyxApiService(),
+        _storage = storage ?? SessionStorage() {
+    final token = _storage.getItem('pharmalyx_auth_token');
+    if (token == null || token.trim().isEmpty) {
+      _isInitialized = true;
+    }
+  }
+
   bool _isResearching = false;
   String? _researchError;
   PharmalyxQueryResponse? _latestResearchResponse;
@@ -77,6 +99,9 @@ class AppState with ChangeNotifier {
   bool _sourcePubMed = true;
   bool _sourceClinicalTrials = true;
 
+  // Onboarding state
+  bool _hasCompletedOnboarding = false;
+
   // Getters
   String get apiKey => _apiKey;
   String get modelId => _modelId;
@@ -106,6 +131,13 @@ class AppState with ChangeNotifier {
   bool get sourcePubMed => _sourcePubMed;
   bool get sourceClinicalTrials => _sourceClinicalTrials;
 
+  bool get hasCompletedOnboarding => _hasCompletedOnboarding;
+
+  void setOnboardingCompleted(bool completed) {
+    _hasCompletedOnboarding = completed;
+    notifyListeners();
+  }
+
   Map<String, dynamic> get userPreferencesPayload => {
     'verbosity': _verbosity,
     'temporal_preference': _temporalPreference,
@@ -118,6 +150,246 @@ class AppState with ChangeNotifier {
   PharmalyxQueryResponse? get latestResearchResponse => _latestResearchResponse;
   String get currentSessionId => _currentSessionId;
   List<ResearchChatMessage> get researchChatMessages => List.unmodifiable(_researchChatMessages);
+
+  // Auth getters & state
+  PharmalyxApiService get apiService => _apiService;
+  SessionStorage get storage => _storage;
+  bool get isAuthenticated => _authToken != null && _currentUser != null;
+  String? get authToken => _authToken;
+  Map<String, dynamic>? get currentUser => _currentUser;
+  bool get isAuthenticating => _isAuthenticating;
+  String? get authError => _authError;
+  bool get isInitialized => _isInitialized;
+  bool get sessionExpired => _sessionExpired;
+  String? get pendingRedirectRoute => _pendingRedirectRoute;
+  String? get lastActiveSessionId => _lastActiveSessionId;
+
+  void clearAuthError() {
+    _authError = null;
+    notifyListeners();
+  }
+
+  void setPendingRedirect(String? route) {
+    _pendingRedirectRoute = route;
+    if (route != null && route.isNotEmpty) {
+      _storage.setItem('pharmalyx_pending_redirect', route);
+    } else {
+      _storage.removeItem('pharmalyx_pending_redirect');
+    }
+    notifyListeners();
+  }
+
+  void clearPendingRedirect() {
+    _pendingRedirectRoute = null;
+    _storage.removeItem('pharmalyx_pending_redirect');
+    notifyListeners();
+  }
+
+  void setActiveSessionId(String sessionId) {
+    if (sessionId.trim().isEmpty) return;
+    _currentSessionId = sessionId.trim();
+    _lastActiveSessionId = sessionId.trim();
+    _storage.setItem('pharmalyx_active_session_id', sessionId.trim());
+    notifyListeners();
+  }
+
+  void clearSessionExpired() {
+    _sessionExpired = false;
+    notifyListeners();
+  }
+
+  /// Restore session and authenticate using persisted credentials in SessionStorage.
+  Future<void> initializeAuth() async {
+    if (_isInitialized) return;
+
+    final token = _storage.getItem('pharmalyx_auth_token');
+    final userJson = _storage.getItem('pharmalyx_user');
+    _lastActiveSessionId = _storage.getItem('pharmalyx_active_session_id');
+    _pendingRedirectRoute = _storage.getItem('pharmalyx_pending_redirect');
+
+    if (token == null || token.trim().isEmpty) {
+      _isInitialized = true;
+      _authToken = null;
+      _currentUser = null;
+      _apiService.setAuthToken(null);
+      notifyListeners();
+      return;
+    }
+
+    _isAuthenticating = true;
+    _authToken = token.trim();
+    _apiService.setAuthToken(_authToken);
+
+    // If cached user exists, populate optimistically
+    if (userJson != null && userJson.trim().isNotEmpty) {
+      try {
+        _currentUser = jsonDecode(userJson) as Map<String, dynamic>;
+        if (_currentUser?['username'] != null) {
+          _userName = _currentUser!['username'] as String;
+        }
+      } catch (_) {}
+    }
+
+    notifyListeners();
+
+    try {
+      final profile = await _apiService.getMe();
+      _currentUser = profile;
+      if (profile['username'] != null) {
+        _userName = profile['username'] as String;
+      }
+      _storage.setItem('pharmalyx_user', jsonEncode(profile));
+      _sessionExpired = false;
+
+      // Restore active session ID if stored
+      if (_lastActiveSessionId != null && _lastActiveSessionId!.trim().isNotEmpty) {
+        _currentSessionId = _lastActiveSessionId!.trim();
+      }
+    } catch (e) {
+      debugPrint("Token validation error during initializeAuth: $e");
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('401') ||
+          errStr.contains('unauthorized') ||
+          errStr.contains('invalid') ||
+          errStr.contains('expired')) {
+        _sessionExpired = true;
+        _authToken = null;
+        _currentUser = null;
+        _apiService.setAuthToken(null);
+        _storage.removeItem('pharmalyx_auth_token');
+        _storage.removeItem('pharmalyx_user');
+      }
+    } finally {
+      _isAuthenticating = false;
+      _isInitialized = true;
+      notifyListeners();
+    }
+  }
+
+  void setAuthSession({required String token, required Map<String, dynamic> user}) {
+    _authToken = token;
+    _currentUser = user;
+    _userName = user['username'] ?? _userName;
+    _apiService.setAuthToken(token);
+    _storage.setItem('pharmalyx_auth_token', token);
+    _storage.setItem('pharmalyx_user', jsonEncode(user));
+    _sessionExpired = false;
+    _isInitialized = true;
+    notifyListeners();
+  }
+
+  Future<bool> login(String username, String password) async {
+    _isAuthenticating = true;
+    _authError = null;
+    notifyListeners();
+
+    try {
+      final res = await _apiService.login(
+        username: username,
+        password: password,
+      );
+      if (res['token'] != null) {
+        _authToken = res['token'] as String;
+        _currentUser = res['user'] as Map<String, dynamic>?;
+        if (_currentUser != null && _currentUser!['username'] != null) {
+          _userName = _currentUser!['username'] as String;
+        } else {
+          _userName = username;
+        }
+        _storage.setItem('pharmalyx_auth_token', _authToken!);
+        if (_currentUser != null) {
+          _storage.setItem('pharmalyx_user', jsonEncode(_currentUser));
+        }
+        _sessionExpired = false;
+        _isInitialized = true;
+        _isAuthenticating = false;
+        notifyListeners();
+        return true;
+      } else {
+        _authToken = null;
+        _currentUser = null;
+        _authError = (res['error'] as String?) ?? 'Authentication failed';
+        _isAuthenticating = false;
+        _isInitialized = true;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _authToken = null;
+      _currentUser = null;
+      _authError = e.toString().replaceFirst('Exception: ', '');
+      _isAuthenticating = false;
+      _isInitialized = true;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> register({
+    required String username,
+    required String password,
+    String? email,
+  }) async {
+    _isAuthenticating = true;
+    _authError = null;
+    notifyListeners();
+
+    try {
+      final res = await _apiService.register(
+        username: username,
+        password: password,
+        email: email,
+      );
+      if (res['token'] != null) {
+        _authToken = res['token'] as String;
+        _currentUser = res['user'] as Map<String, dynamic>?;
+        if (_currentUser != null && _currentUser!['username'] != null) {
+          _userName = _currentUser!['username'] as String;
+        } else {
+          _userName = username;
+        }
+        _storage.setItem('pharmalyx_auth_token', _authToken!);
+        if (_currentUser != null) {
+          _storage.setItem('pharmalyx_user', jsonEncode(_currentUser));
+        }
+        _sessionExpired = false;
+        _isInitialized = true;
+        _isAuthenticating = false;
+        notifyListeners();
+        return true;
+      } else {
+        _authError = (res['error'] as String?) ?? 'Registration failed';
+        _isAuthenticating = false;
+        _isInitialized = true;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      _authError = e.toString().replaceFirst('Exception: ', '');
+      _isAuthenticating = false;
+      _isInitialized = true;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> logout() async {
+    try {
+      await _apiService.logout();
+    } catch (e) {
+      debugPrint("Logout error: $e");
+    } finally {
+      _authToken = null;
+      _currentUser = null;
+      _sessionExpired = false;
+      _apiService.setAuthToken(null);
+      _storage.removeItem('pharmalyx_auth_token');
+      _storage.removeItem('pharmalyx_user');
+      _storage.removeItem('pharmalyx_active_session_id');
+      _storage.removeItem('pharmalyx_pending_redirect');
+      notifyListeners();
+    }
+  }
 
   void setApiKey(String key) {
     _apiKey = key;
@@ -258,6 +530,8 @@ class AppState with ChangeNotifier {
       final detail = await _apiService.getSession(sessionId.trim());
       if (detail != null) {
         _currentSessionId = sessionId.trim();
+        _lastActiveSessionId = sessionId.trim();
+        _storage.setItem('pharmalyx_active_session_id', sessionId.trim());
         _researchChatMessages.clear();
 
         // Restore conversation messages
@@ -309,6 +583,9 @@ class AppState with ChangeNotifier {
       _history.removeWhere((item) => item['session_id'] == sessionId);
       if (_currentSessionId == sessionId) {
         clearResearchChat();
+      } else if (_lastActiveSessionId == sessionId) {
+        _lastActiveSessionId = null;
+        _storage.removeItem('pharmalyx_active_session_id');
       }
       notifyListeners();
     } catch (e) {
@@ -346,6 +623,8 @@ class AppState with ChangeNotifier {
 
       _latestResearchResponse = response;
       _currentSessionId = response.sessionId;
+      _lastActiveSessionId = response.sessionId;
+      _storage.setItem('pharmalyx_active_session_id', response.sessionId);
 
       // Add assistant response to chat
       _researchChatMessages.add(ResearchChatMessage(
@@ -377,6 +656,8 @@ class AppState with ChangeNotifier {
     _researchChatMessages.clear();
     _latestResearchResponse = null;
     _currentSessionId = '';
+    _lastActiveSessionId = null;
+    _storage.removeItem('pharmalyx_active_session_id');
     _researchError = null;
     notifyListeners();
   }
@@ -402,30 +683,34 @@ class AppState with ChangeNotifier {
   }
 
   Future<void> _executeAgents() async {
-    for (var agentId in _selectedAgentIds) {
-      _agentStatuses[agentId] = 'pending';
+    try {
+      for (var agentId in _selectedAgentIds) {
+        _agentStatuses[agentId] = 'pending';
+      }
+      notifyListeners();
+
+      final service = GeminiService();
+
+      for (var agentId in _selectedAgentIds) {
+        if (agentId == 'report_generator') continue;
+        await _runSingleAgent(agentId, service);
+      }
+
+      if (_selectedAgentIds.contains('report_generator')) {
+        await _runSingleAgent('report_generator', service);
+      }
+
+      addToHistory({
+        "query": _currentQuery,
+        "results": _agentResults,
+        "timestamp": DateTime.now(),
+      });
+    } catch (e) {
+      debugPrint("Investigation execution failed: $e");
+    } finally {
+      _isAnalyzing = false;
+      notifyListeners();
     }
-    notifyListeners();
-
-    final service = GeminiService();
-
-    for (var agentId in _selectedAgentIds) {
-      if (agentId == 'report_generator') continue;
-      await _runSingleAgent(agentId, service);
-    }
-
-    if (_selectedAgentIds.contains('report_generator')) {
-      await _runSingleAgent('report_generator', service);
-    }
-
-    _isAnalyzing = false;
-    addToHistory({
-      "query": _currentQuery,
-      "results": _agentResults,
-      "timestamp": DateTime.now(),
-    });
-
-    notifyListeners();
   }
 
   Future<void> _runSingleAgent(String agentId, GeminiService service) async {

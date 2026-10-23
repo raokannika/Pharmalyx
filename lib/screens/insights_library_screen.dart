@@ -43,11 +43,15 @@ class _InsightsLibraryScreenState extends State<InsightsLibraryScreen> {
     }
 
     if (resp != null && context.mounted) {
+      final sid = sessionId ?? resp.sessionId;
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => const InvestigationResultsScreen(),
-          settings: RouteSettings(arguments: resp),
+          builder: (context) => InvestigationResultsScreen(sessionId: sid),
+          settings: RouteSettings(
+            name: '/investigation_results?sessionId=$sid',
+            arguments: resp,
+          ),
         ),
       );
     } else if (context.mounted) {

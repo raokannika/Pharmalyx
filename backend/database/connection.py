@@ -74,11 +74,33 @@ CREATE TABLE IF NOT EXISTS reports (
     FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    email TEXT,
+    password_hash TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    role TEXT DEFAULT 'researcher',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_queries_session_id ON queries(session_id);
 CREATE INDEX IF NOT EXISTS idx_results_session_id ON investigation_results(session_id);
 CREATE INDEX IF NOT EXISTS idx_results_query_id ON investigation_results(query_id);
 CREATE INDEX IF NOT EXISTS idx_reports_session_id ON reports(session_id);
 CREATE INDEX IF NOT EXISTS idx_cache_expires_at ON api_cache(expires_at);
+CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+CREATE INDEX IF NOT EXISTS idx_auth_tokens_user_id ON auth_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_auth_tokens_token ON auth_tokens(token);
 """
 
 

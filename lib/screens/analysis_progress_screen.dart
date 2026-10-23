@@ -25,7 +25,20 @@ class _AnalysisProgressScreenState extends State<AnalysisProgressScreen> {
   void _checkCompletion() {
     final state = Provider.of<AppState>(context, listen: false);
     if (!state.isResearching && state.latestResearchResponse != null) {
-      Navigator.pushReplacementNamed(context, '/investigation_results');
+      final sid = state.currentSessionId;
+      if (sid.isNotEmpty) {
+        Navigator.pushReplacementNamed(
+          context,
+          '/investigation_results?sessionId=$sid',
+          arguments: state.latestResearchResponse,
+        );
+      } else {
+        Navigator.pushReplacementNamed(
+          context,
+          '/investigation_results',
+          arguments: state.latestResearchResponse,
+        );
+      }
     }
   }
 
@@ -33,6 +46,21 @@ class _AnalysisProgressScreenState extends State<AnalysisProgressScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          key: const Key('analysisProgressBackButton'),
+          icon: const FaIcon(FontAwesomeIcons.arrowLeft, size: 20, color: AppTheme.textPrimary),
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/home');
+            }
+          },
+        ),
+      ),
       body: Consumer<AppState>(
         builder: (context, state, _) {
           if (!state.isResearching && state.latestResearchResponse != null) {
@@ -41,13 +69,121 @@ class _AnalysisProgressScreenState extends State<AnalysisProgressScreen> {
             });
           }
 
+          if (!state.isResearching && state.researchError != null) {
+            return SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Container(
+                      padding: const EdgeInsets.all(32),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppTheme.error.withValues(alpha: 0.3)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.05),
+                            blurRadius: 15,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: AppTheme.error.withValues(alpha: 0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const FaIcon(
+                              FontAwesomeIcons.triangleExclamation,
+                              color: AppTheme.error,
+                              size: 36,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Text(
+                            'Pipeline Execution Error',
+                            style: GoogleFonts.outfit(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            state.researchError ?? 'An unexpected error occurred during research execution.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.outfit(
+                              fontSize: 14,
+                              color: AppTheme.textSecondary,
+                              height: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  key: const Key('pipelineErrorBackButton'),
+                                  onPressed: () {
+                                    if (Navigator.canPop(context)) {
+                                      Navigator.pop(context);
+                                    } else {
+                                      Navigator.pushReplacementNamed(context, '/home');
+                                    }
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(vertical: 14),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  child: Text('Dashboard', style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+                                ),
+                              ),
+                              if (state.currentQuery.isNotEmpty) ...[
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: ElevatedButton(
+                                    key: const Key('pipelineErrorRetryButton'),
+                                    onPressed: () {
+                                      state.submitResearchQuery(state.currentQuery);
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppTheme.primary,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(vertical: 14),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    child: Text('Retry Query', style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
           return SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(32.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 16),
                   Text(
                     'Pharmalyx Pipeline Executing',
                     style: Theme.of(context).textTheme.displaySmall?.copyWith(
@@ -61,7 +197,7 @@ class _AnalysisProgressScreenState extends State<AnalysisProgressScreen> {
                     '6-agent intelligence pipeline is processing your query...',
                     style: GoogleFonts.outfit(fontSize: 14, color: AppTheme.textSecondary),
                   ),
-                  const SizedBox(height: 48),
+                  const SizedBox(height: 36),
 
                   Expanded(
                     child: ListView(

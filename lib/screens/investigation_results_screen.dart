@@ -10,10 +10,115 @@ import '../services/pharmalyx_api_service.dart';
 import '../utils/text_download_helper.dart';
 import '../utils/markdown_report_generator.dart';
 
-class InvestigationResultsScreen extends StatelessWidget {
+class InvestigationResultsScreen extends StatefulWidget {
   final Map<String, dynamic>? results;
+  final String? sessionId;
 
-  const InvestigationResultsScreen({super.key, this.results});
+  const InvestigationResultsScreen({super.key, this.results, this.sessionId});
+
+  @override
+  State<InvestigationResultsScreen> createState() => _InvestigationResultsScreenState();
+}
+
+class _InvestigationResultsScreenState extends State<InvestigationResultsScreen> {
+  bool _isRestoring = false;
+  String? _restoreError;
+  bool _didInitiateRestore = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didInitiateRestore) {
+      _didInitiateRestore = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _attemptRestorationIfNeeded();
+      });
+    }
+  }
+
+  Future<void> _attemptRestorationIfNeeded() async {
+    if (!mounted) return;
+    final state = Provider.of<AppState>(context, listen: false);
+    final passedResp = ModalRoute.of(context)?.settings.arguments as PharmalyxQueryResponse?;
+    if (passedResp != null || state.latestResearchResponse != null) {
+      return;
+    }
+
+    String? targetSessionId = widget.sessionId;
+    final routeSettings = ModalRoute.of(context)?.settings;
+
+    if (routeSettings != null) {
+      if (targetSessionId == null && routeSettings.name != null) {
+        try {
+          final uri = Uri.parse(routeSettings.name!);
+          targetSessionId = uri.queryParameters['sessionId'] ??
+              uri.queryParameters['session_id'] ??
+              uri.queryParameters['id'];
+        } catch (_) {}
+      }
+
+      if (targetSessionId == null && routeSettings.arguments is String) {
+        targetSessionId = routeSettings.arguments as String;
+      } else if (targetSessionId == null && routeSettings.arguments is Map) {
+        final argMap = routeSettings.arguments as Map;
+        targetSessionId = argMap['session_id']?.toString() ?? argMap['sessionId']?.toString();
+      }
+    }
+
+    if (targetSessionId == null || targetSessionId.trim().isEmpty) {
+      if (state.currentSessionId.isNotEmpty) {
+        targetSessionId = state.currentSessionId;
+      } else if (state.lastActiveSessionId != null && state.lastActiveSessionId!.isNotEmpty) {
+        targetSessionId = state.lastActiveSessionId;
+      }
+    }
+
+    setState(() {
+      _isRestoring = true;
+      _restoreError = null;
+    });
+
+    try {
+      if (targetSessionId != null && targetSessionId.trim().isNotEmpty) {
+        final resp = await state.openSession(targetSessionId.trim());
+        if (resp != null && mounted) {
+          setState(() {
+            _isRestoring = false;
+          });
+          return;
+        }
+      }
+
+      // If specific session could not be restored, query SQLite history for the most recent session
+      await state.fetchHistory();
+      if (state.history.isNotEmpty) {
+        final mostRecent = state.history.first;
+        final sid = mostRecent['session_id']?.toString();
+        if (sid != null && sid.isNotEmpty) {
+          final resp = await state.openSession(sid);
+          if (resp != null && mounted) {
+            setState(() {
+              _isRestoring = false;
+            });
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint("Error restoring investigation session: $e");
+      if (mounted) {
+        setState(() {
+          _restoreError = "Could not restore previous investigation: $e";
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRestoring = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +132,16 @@ class InvestigationResultsScreen extends StatelessWidget {
           child: Scaffold(
             backgroundColor: AppTheme.background,
             appBar: AppBar(
+              leading: IconButton(
+                icon: const FaIcon(FontAwesomeIcons.arrowLeft, size: 20, color: AppTheme.textPrimary),
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  } else {
+                    Navigator.pushReplacementNamed(context, '/home');
+                  }
+                },
+              ),
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -147,29 +262,34 @@ class InvestigationResultsScreen extends StatelessWidget {
                 const SizedBox(width: 8),
               ],
             ),
-            body: resp != null
-                ? TabBarView(
-                    children: [
-                      _buildExecutiveTab(context, resp),
-                      _buildClinicalTab(context, resp),
-                      _buildContradictionTab(context, resp),
-                      _buildPatentTab(context, resp),
-                      _buildMarketRegulatoryTab(context, resp),
-                      _buildEvidenceCardsTab(context, resp),
-                      _buildCitationsTab(context, resp),
-                    ],
-                  )
-                : TabBarView(
-                    children: [
-                      _buildEmptyState("No research response available. Run a query in Research Chat."),
-                      _buildEmptyState("No clinical evidence available."),
-                      _buildEmptyState("No contradictions analyzed."),
-                      _buildEmptyState("No patent data available."),
-                      _buildEmptyState("No market data available."),
-                      _buildEmptyState("No evidence cards available."),
-                      _buildEmptyState("No citations available."),
-                    ],
-                  ),
+            body: _isRestoring
+                ? _buildRestoringState()
+                : (resp != null
+                    ? TabBarView(
+                        children: [
+                          _buildExecutiveTab(context, resp),
+                          _buildClinicalTab(context, resp),
+                          _buildContradictionTab(context, resp),
+                          _buildPatentTab(context, resp),
+                          _buildMarketRegulatoryTab(context, resp),
+                          _buildEvidenceCardsTab(context, resp),
+                          _buildCitationsTab(context, resp),
+                        ],
+                      )
+                    : TabBarView(
+                        children: [
+                          _buildEmptyState(
+                            "No research response available. Run a query in Research Chat.",
+                            showAction: true,
+                          ),
+                          _buildEmptyState("No clinical evidence available."),
+                          _buildEmptyState("No contradictions analyzed."),
+                          _buildEmptyState("No patent data available."),
+                          _buildEmptyState("No market data available."),
+                          _buildEmptyState("No evidence cards available."),
+                          _buildEmptyState("No citations available."),
+                        ],
+                      )),
             floatingActionButton: FloatingActionButton.extended(
               onPressed: () => Navigator.pushNamed(context, '/report_preview', arguments: resp),
               backgroundColor: AppTheme.primary,
@@ -184,14 +304,67 @@ class InvestigationResultsScreen extends StatelessWidget {
 
   // --- TAB BUILDERS ---
 
-  Widget _buildEmptyState(String message) {
+  Widget _buildRestoringState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(
+            width: 48,
+            height: 48,
+            child: CircularProgressIndicator(
+              strokeWidth: 3,
+              color: AppTheme.primary,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Restoring Investigation Analysis...',
+            style: GoogleFonts.outfit(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Retrieving synthesized report, evidence cards, and contradiction evaluations.',
+            style: GoogleFonts.outfit(
+              fontSize: 13,
+              color: AppTheme.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(String message, {bool showAction = false}) {
+    final displayMsg = _restoreError ?? message;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           FaIcon(FontAwesomeIcons.circleNotch, size: 32, color: Colors.grey[300]),
           const SizedBox(height: 16),
-          Text(message, style: GoogleFonts.outfit(color: Colors.grey[400])),
+          Text(displayMsg, style: GoogleFonts.outfit(color: Colors.grey[400])),
+          if (showAction) ...[
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.pushReplacementNamed(context, '/research');
+              },
+              icon: const FaIcon(FontAwesomeIcons.magnifyingGlass, size: 14),
+              label: Text('Open Research Chat', style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
         ],
       ),
     );

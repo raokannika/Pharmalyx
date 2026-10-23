@@ -343,10 +343,13 @@ def format_contradictions_summary(contradiction_result: Optional[ContradictionAn
         f"WARNING: Detected {len(contradictory_items)} contradictory claim pairs (High Risk Flag: {contradiction_result.high_risk_flag}):"
     ]
     for c in contradictory_items:
-        lines.append(
+        line = (
             f"- Contradiction ID [{c.contradiction_id[:8]}]: {c.claim_1} VS {c.claim_2} "
             f"(ContraScore: {c.contra_score:.2f}, Alert: {c.alert_status})."
         )
+        if c.explanation:
+            line += f" Analysis: {c.explanation}"
+        lines.append(line)
 
     return "\n".join(lines)
 

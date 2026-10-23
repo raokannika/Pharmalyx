@@ -97,6 +97,8 @@ class AgentPipeline:
             contradiction_report=contradiction_report,
             sq=sq,
             verbosity=request.user_preferences.verbosity,
+            source_statuses=source_statuses,
+            retrieval_stats=retrieval_result.stats,
         )
 
         # ---------------------------------------------------------------------
@@ -113,6 +115,7 @@ class AgentPipeline:
             conversation_history=history_dicts,
             session_id=request.session_id,
             source_statuses=source_statuses,
+            retrieval_stats=retrieval_result.stats,
         )
 
         total_ms = int((time.time() - pipeline_start) * 1000)

@@ -35,6 +35,109 @@ class PharmalyxApiService {
     }
   }
 
+  String? _authToken;
+
+  String? get authToken => _authToken;
+
+  void setAuthToken(String? token) {
+    _authToken = token;
+  }
+
+  Map<String, String> _buildHeaders() {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (_authToken != null && _authToken!.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $_authToken';
+      headers['X-Auth-Token'] = _authToken!;
+    }
+    return headers;
+  }
+
+  /// Register a new user account with backend.
+  Future<Map<String, dynamic>> register({
+    required String username,
+    required String password,
+    String? email,
+  }) async {
+    final url = Uri.parse('$baseUrl/api/v1/auth/register');
+    final response = await _client
+        .post(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'username': username.trim(),
+            'password': password,
+            if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    final Map<String, dynamic> data = jsonDecode(response.body);
+    if (response.statusCode == 201) {
+      final token = data['token'] as String?;
+      if (token != null) _authToken = token;
+      return data;
+    } else {
+      throw Exception(data['detail'] ?? 'Registration failed with status ${response.statusCode}');
+    }
+  }
+
+  /// Authenticate an existing user with username and password.
+  Future<Map<String, dynamic>> login({
+    required String username,
+    required String password,
+  }) async {
+    final url = Uri.parse('$baseUrl/api/v1/auth/login');
+    final response = await _client
+        .post(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'username': username.trim(),
+            'password': password,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    final Map<String, dynamic> data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      final token = data['token'] as String?;
+      if (token != null) _authToken = token;
+      return data;
+    } else {
+      throw Exception(data['detail'] ?? 'Login failed with status ${response.statusCode}');
+    }
+  }
+
+  /// Retrieve profile of current authenticated user.
+  Future<Map<String, dynamic>> getMe() async {
+    final url = Uri.parse('$baseUrl/api/v1/auth/me');
+    final response = await _client
+        .get(url, headers: _buildHeaders())
+        .timeout(const Duration(seconds: 10));
+
+    final Map<String, dynamic> data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw Exception(data['detail'] ?? 'Failed to retrieve profile: ${response.statusCode}');
+    }
+  }
+
+  /// Log out and invalidate backend session token.
+  Future<bool> logout() async {
+    final url = Uri.parse('$baseUrl/api/v1/auth/logout');
+    try {
+      final response = await _client
+          .post(url, headers: _buildHeaders())
+          .timeout(const Duration(seconds: 10));
+      _authToken = null;
+      return response.statusCode == 200;
+    } catch (_) {
+      _authToken = null;
+      return false;
+    }
+  }
+
   /// Submit a research query to the 6-agent pipeline.
   Future<PharmalyxQueryResponse> submitQuery({
     required String rawQuery,
@@ -63,7 +166,7 @@ class PharmalyxApiService {
       final response = await _client
           .post(
             url,
-            headers: {'Content-Type': 'application/json'},
+            headers: _buildHeaders(),
             body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 180));
@@ -144,7 +247,7 @@ class PharmalyxApiService {
       final response = await _client
           .post(
             url,
-            headers: {'Content-Type': 'application/json'},
+            headers: _buildHeaders(),
             body: jsonEncode(responsePayload),
           )
           .timeout(const Duration(seconds: 30));
@@ -173,7 +276,7 @@ class PharmalyxApiService {
       final response = await _client
           .post(
             url,
-            headers: {'Content-Type': 'application/json'},
+            headers: _buildHeaders(),
             body: jsonEncode(responsePayload),
           )
           .timeout(const Duration(seconds: 30));
